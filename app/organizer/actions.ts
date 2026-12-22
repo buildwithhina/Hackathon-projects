@@ -37,3 +37,39 @@ export async function saveEvent(id: string | null, _: string, form: FormData) {
   if (!id) redirect(`/organizer?event=${data.id}`);
   return "Event saved.";
 }
+
+export async function issueCertificates(
+  eventId: string,
+  _: string,
+  form: FormData
+) {
+  const { supabase } = await requireStaff(true);
+
+  if (!uuid.test(eventId)) {
+    return "Choose a valid event.";
+  }
+
+  const { data, error } = await supabase.rpc(
+    "issue_event_certificates",
+    { p_event_id: eventId }
+  );
+
+  if (error) {
+    if (error.message.includes("EVENT_NOT_COMPLETED")) {
+      return "Certificates can only be issued after the event ends.";
+    }
+
+    if (error.message.includes("NOT_AUTHORIZED")) {
+      return "You are not authorized to issue certificates.";
+    }
+
+    return "Could not issue certificates. Please try again.";
+  }
+
+  revalidatePath("/organizer");
+  revalidatePath("/my-achievements");
+
+  return data > 0
+    ? `Successfully issued ${data} certificate(s)!`
+    : "No new certificates issued. Check attendance or previously issued certificates.";
+}
