@@ -97,12 +97,19 @@ export function Scanner({ events }: { events: { id: string; title: string }[] })
     void submit(code);
   }
 
-  const messages = {
-    checked_in: "Check-in confirmed",
-    repeat: "Pass already used",
-    invalid: "Invalid pass for this event",
-    error: "Check-in failed. Try again.",
-  };
+  
+const messages: Record<
+  "checked_in" | "repeat" | "invalid" | "error" | "wrong_event" | "late",
+  string
+> = {
+  checked_in: "Check-in confirmed",
+  repeat: "Pass already used",
+  invalid: "Invalid pass for this event",
+  error: "Check-in failed. Try again.",
+  wrong_event: "This pass belongs to another event",
+  late: "Late check-in confirmed",
+};
+
 
   if (!events.length) return <p className="eh-panel">There are no published events available for check-in.</p>;
 
