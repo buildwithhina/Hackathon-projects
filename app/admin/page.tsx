@@ -79,20 +79,14 @@ export default async function AdminDashboard() {
         >
           <StatCard
             title="Total Events"
-            value={
-              events.error
-                ? "—"
-                : String(events.count ?? 0)
-            }
+            value={events.error ? "—" : String(events.count ?? 0)}
             description="All created events"
           />
 
           <StatCard
             title="Published Events"
             value={
-              published.error
-                ? "—"
-                : String(published.count ?? 0)
+              published.error ? "—" : String(published.count ?? 0)
             }
             description="Visible on the student dashboard"
           />
@@ -122,9 +116,7 @@ export default async function AdminDashboard() {
       <section className="eh-panel" style={{ marginTop: 28 }}>
         <h2>Quick Actions</h2>
 
-        <p>
-          Manage the major activities of your club.
-        </p>
+        <p>Manage the major activities of your club.</p>
 
         <div
           style={{
@@ -138,14 +130,15 @@ export default async function AdminDashboard() {
             Manage Events →
           </a>
 
+          <a className="eh-button secondary" href="/admin/users">
+            User Management →
+          </a>
+
           <a className="eh-button secondary" href="/check-in">
             Venue Check-in →
           </a>
 
-          <a
-            className="eh-button secondary"
-            href="/dashboard"
-          >
+          <a className="eh-button secondary" href="/dashboard">
             Explore Events →
           </a>
         </div>
