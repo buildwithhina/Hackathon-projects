@@ -8,15 +8,30 @@ import { authDestination } from "@/lib/auth-redirect";
 import { createClient } from "@/lib/supabase/client";
 import { EventShell } from "@/app/components/EventShell";
 
+type Portal = "student" | "organizer" | "volunteer";
+
 export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
   const query = useSearchParams();
-  const next = authDestination(query.get("next"));
   const signup = mode === "signup";
 
+  const requestedPortal = query.get("portal");
+  const portal: Portal | null =
+    requestedPortal === "student" ||
+    requestedPortal === "organizer" ||
+    requestedPortal === "volunteer"
+      ? requestedPortal
+      : signup
+        ? "student"
+        : null;
+
+  const next = authDestination(query.get("next"));
+
   const [message, setMessage] = useState(
-    query.get("error") === "auth"
-      ? "Sign-in couldn't finish. Please try again."
+     query.get("error") === "auth"
+    ? "Sign-in couldn't finish. Please try again."
+    : query.get("error") === "unauthorized"
+      ? "This account doesn't have access to the selected portal. Please use the correct portal or contact your club administrator."
       : ""
   );
   const [busy, setBusy] = useState(false);
@@ -24,11 +39,12 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
   function callback() {
     const url = new URL("/auth/callback", window.location.origin);
     url.searchParams.set("next", next);
+    url.searchParams.set("portal", portal ?? "student");
     return url.toString();
   }
 
-  function goToEvent() {
-    router.replace(next);
+  function goToEvent(destination: string) {
+    router.replace(destination);
     router.refresh();
   }
 
@@ -38,18 +54,20 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
     const form = new FormData(event.currentTarget);
     const email = String(form.get("email"));
     const password = String(form.get("password"));
-    const { auth } = createClient();
+    const supabase = createClient();
 
     setMessage("");
     setBusy(true);
 
     try {
       if (signup) {
-        const { data, error } = await auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: {
-            data: { full_name: form.get("fullName") },
+            data: {
+              full_name: form.get("fullName"),
+            },
             emailRedirectTo: callback(),
           },
         });
@@ -57,19 +75,66 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
         if (error) throw error;
 
         if (data.session) {
-          goToEvent();
+          goToEvent(next);
         } else {
-          setMessage("Check your email to verify your account and continue.");
+          setMessage(
+            "Check your email to verify your account and continue."
+          );
         }
-      } else {
-        const { error } = await auth.signInWithPassword({
-          email,
-          password,
-        });
 
-        if (error) throw error;
-        goToEvent();
+        return;
       }
+
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) throw error;
+
+      if (!data.user) {
+        throw new Error("Couldn't verify your account. Please try again.");
+      }
+
+      if (portal === "organizer" || portal === "volunteer") {
+        const { data: staff, error: staffError } = await supabase
+          .from("eventhub_staff")
+          .select("role")
+          .eq("user_id", data.user.id)
+          .maybeSingle();
+
+        if (staffError) throw staffError;
+
+        const role = staff?.role;
+
+        if (portal === "organizer") {
+          if (role !== "admin" && role !== "organizer") {
+            setMessage(
+              "This account doesn't have Club Admin or Organizer access. Please use Student Login or contact your club administrator."
+            );
+            return;
+          }
+
+          goToEvent("/organizer");
+          return;
+        }
+
+        if (
+          role !== "admin" &&
+          role !== "organizer" &&
+          role !== "volunteer"
+        ) {
+          setMessage(
+            "This account doesn't have Volunteer or staff access. Please use Student Login or contact your club administrator."
+          );
+          return;
+        }
+
+        goToEvent("/check-in");
+        return;
+      }
+
+      goToEvent(next);
     } catch (error) {
       setMessage(
         error instanceof Error
@@ -81,14 +146,16 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
     }
   }
 
-  async function social(provider: "google" | "linkedin_oidc") {
+  async function social(provider: "google") {
     setMessage("");
     setBusy(true);
 
     try {
       const { error } = await createClient().auth.signInWithOAuth({
         provider,
-        options: { redirectTo: callback() },
+        options: {
+          redirectTo: callback(),
+        },
       });
 
       if (error) throw error;
@@ -102,10 +169,60 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
     }
   }
 
+  // Login portal selection screen
+  if (!signup && !portal) {
+    return (
+      <EventShell>
+        <section className="eh-panel eh-auth">
+          <h1>Welcome to EventHub</h1>
+          <p>Choose your portal to continue.</p>
+
+          <div className="eh-auth-providers">
+            <Link
+              className="eh-button"
+              href="/login?portal=student"
+            >
+              Student / Participant Login
+            </Link>
+
+            <Link
+              className="eh-button secondary"
+              href="/login?portal=organizer"
+            >
+              Club Admin / Organizer Login
+            </Link>
+
+            <Link
+              className="eh-button secondary"
+              href="/login?portal=volunteer"
+            >
+              Volunteer Login
+            </Link>
+          </div>
+
+          <p>
+            New to EventHub?{" "}
+            <Link className="eh-back" href="/signup">
+              Create a student account
+            </Link>
+          </p>
+        </section>
+      </EventShell>
+    );
+  }
+
+  const heading = signup
+    ? "Create your student account"
+    : portal === "organizer"
+      ? "Club Admin / Organizer Login"
+      : portal === "volunteer"
+        ? "Volunteer Login"
+        : "Student / Participant Login";
+
   return (
     <EventShell>
       <section className="eh-panel eh-auth eh-form">
-        <h1>{signup ? "Create an account" : "Sign in to EventHub"}</h1>
+        <h1>{heading}</h1>
 
         <div className="eh-auth-providers">
           <button
@@ -167,7 +284,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
               {busy
                 ? "Please wait..."
                 : signup
-                  ? "Create account"
+                  ? "Create student account"
                   : "Sign in"}
             </button>
           </fieldset>
@@ -179,17 +296,23 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
           </p>
         )}
 
-        <Link
-          className="eh-back"
-          href={{
-            pathname: signup ? "/login" : "/signup",
-            query: { next },
-          }}
-        >
-          {signup
-            ? "Already have an account? Sign in"
-            : "New to EventHub? Create an account"}
-        </Link>
+        {signup ? (
+          <Link className="eh-back" href="/login?portal=student">
+            Already have an account? Sign in
+          </Link>
+        ) : (
+          <>
+            {portal === "student" && (
+              <Link className="eh-back" href="/signup">
+                New to EventHub? Create a student account
+              </Link>
+            )}
+
+            <Link className="eh-back" href="/login">
+              ← Back to portal selection
+            </Link>
+          </>
+        )}
       </section>
     </EventShell>
   );

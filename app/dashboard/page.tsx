@@ -72,27 +72,37 @@ async function Events({
     .select(eventFields)
     .eq("published", true);
 
-  const [result, staff, auth] = await Promise.all([
+  const [result, auth] = await Promise.all([
     (
       past
         ? query.lt("ends_at", now.toISOString())
         : query.gte("ends_at", now.toISOString())
     ).order("starts_at", { ascending: !past }),
 
-    supabase
-      .from("eventhub_staff")
-      .select("role")
-      .maybeSingle(),
-
     supabase.auth.getUser(),
   ]);
 
   const user = auth.data.user;
 
-  // All published events
+  // Fetch only the logged-in user's staff role.
+  let staffRole: string | undefined;
+
+  if (user) {
+    const { data: staff, error: staffError } = await supabase
+      .from("eventhub_staff")
+      .select("role")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (staffError) {
+      console.error("Staff role lookup failed:", staffError.message);
+    } else {
+      staffRole = staff?.role;
+    }
+  }
+
   const events = result.data ?? [];
 
-  // Filter hackathons and competitions
   const filteredEvents = events.filter((event) => {
     const searchable = [
       event.category,
@@ -126,7 +136,7 @@ async function Events({
 
   return (
     <EventShell
-      staff={staff.data?.role}
+      staff={staffRole}
       signedIn={Boolean(user)}
     >
       {/* HERO SECTION */}
@@ -296,8 +306,8 @@ async function Events({
               {type === "hackathons"
                 ? "No hackathons found"
                 : type === "competitions"
-                ? "No competitions found"
-                : `No ${past ? "past" : "upcoming"} events yet`}
+                  ? "No competitions found"
+                  : `No ${past ? "past" : "upcoming"} events yet`}
             </h3>
 
             <p>
