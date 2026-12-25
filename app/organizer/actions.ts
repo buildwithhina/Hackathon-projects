@@ -4,11 +4,17 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireStaff, uuid } from "@/lib/events";
+import { createAdminClient } from "@/lib/supabase/admin";
 
-export async function saveEvent(id: string | null, _: string, form: FormData) {
-  const { supabase } = await requireStaff(true);
+export async function saveEvent(
+  id: string | null,
+  _: string,
+  form: FormData
+) {
+  const { supabase, user } = await requireStaff(true);
 
-  const read = (key: string) => String(form.get(key) ?? "").trim();
+  const read = (key: string) =>
+    String(form.get(key) ?? "").trim();
 
   function date(key: string) {
     const value = read(key);
@@ -63,31 +69,73 @@ export async function saveEvent(id: string | null, _: string, form: FormData) {
     starts_at: new Date(starts).toISOString(),
     ends_at: new Date(ends).toISOString(),
     registration_deadline: new Date(deadline).toISOString(),
-
-    // Keep publication fields synchronized.
     published,
     status: published ? "published" : "draft",
   };
 
   const query = id
-    ? supabase.from("events").update(event).eq("id", id)
-    : supabase.from("events").insert(event);
+    ? supabase
+        .from("events")
+        .update(event)
+        .eq("id", id)
+    : supabase
+        .from("events")
+        .insert({
+          ...event,
+          created_by: user.id,
+        });
 
-  const { data, error } = await query.select("id").single();
+  const { data, error } = await query
+    .select("id")
+    .single();
 
   if (error?.message === "CAPACITY_BELOW_BOOKINGS") {
-    return "Capacity can’t be lower than the current number of booked seats.";
+    return "Capacity can't be lower than the current number of booked seats.";
   }
 
   if (error) {
     console.error("Save event error:", error);
-    return "Couldn’t save this event. Check its details and try again.";
+    return "Couldn't save this event. Check its details and try again.";
+  }
+
+  // Record event creation or update in admin activity history.
+  try {
+    const admin = createAdminClient();
+
+    const { error: activityError } = await admin
+      .from("audit_logs")
+      .insert({
+        event_id: data.id,
+        actor_id: user.id,
+        actor_email: user.email ?? "Unknown",
+        action: id ? "event_updated" : "event_created",
+        target_type: "event",
+        target_id: data.id,
+        details: {
+          event_title: title,
+          published,
+          category,
+        },
+      });
+
+    if (activityError) {
+      console.error(
+        "Event activity logging failed:",
+        activityError
+      );
+    }
+  } catch (activityError) {
+    console.error(
+      "Event activity logging failed:",
+      activityError
+    );
   }
 
   revalidatePath("/organizer");
   revalidatePath("/dashboard");
   revalidatePath("/register");
   revalidatePath("/admin");
+  revalidatePath("/admin/events");
 
   if (!id) {
     redirect(`/organizer?event=${data.id}`);
@@ -109,7 +157,9 @@ export async function issueCertificates(
 
   const { data, error } = await supabase.rpc(
     "issue_event_certificates",
-    { p_event_id: eventId }
+    {
+      p_event_id: eventId,
+    }
   );
 
   if (error) {
@@ -122,6 +172,7 @@ export async function issueCertificates(
     }
 
     console.error("Issue certificates error:", error);
+
     return "Could not issue certificates. Please try again.";
   }
 

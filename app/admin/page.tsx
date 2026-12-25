@@ -1,7 +1,10 @@
-
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EventShell } from "@/app/components/EventShell";
 import { requireStaff } from "@/lib/events";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export const dynamic = "force-dynamic";
 
 function StatCard({
   title,
@@ -13,135 +16,320 @@ function StatCard({
   description: string;
 }) {
   return (
-    <div className="eh-panel">
+    <div className="eh-panel admin-stat-card">
       <p>{title}</p>
-      <h2 style={{ fontSize: "2rem", margin: "12px 0" }}>
-        {value}
-      </h2>
+      <h2>{value}</h2>
       <small>{description}</small>
     </div>
   );
 }
 
+function readableAction(action: string) {
+  const labels: Record<string, string> = {
+    event_created: "Event created",
+    event_updated: "Event updated",
+    event_published: "Event published",
+    event_unpublished: "Event unpublished",
+    event_deleted: "Event deleted",
+    role_updated: "User role updated",
+    user_role_updated: "User role updated",
+  };
+
+  return (
+    labels[action] ??
+    action
+      .replaceAll("_", " ")
+      .replace(/\b\w/g, (letter) => letter.toUpperCase())
+  );
+}
+
 export default async function AdminDashboard() {
-  const { supabase, role } = await requireStaff();
+  const { role } = await requireStaff();
 
-  if (role !== "admin") {
-    redirect("/organizer");
-  }
+  if (role !== "admin") redirect("/organizer");
 
-  const [events, published, registrations, attendance] =
-    await Promise.all([
-      supabase
-        .from("events")
-        .select("id", { count: "exact", head: true }),
+  const admin = createAdminClient();
 
-      supabase
-        .from("events")
-        .select("id", { count: "exact", head: true })
-        .eq("published", true),
+  const [
+    eventResult,
+    publishedResult,
+    registrationsResult,
+    attendanceResult,
+    usersResult,
+    activityResult,
+  ] = await Promise.all([
+    admin
+      .from("events")
+      .select("id,starts_at,ends_at,published"),
 
-      supabase
-        .from("registrations")
-        .select("id", { count: "exact", head: true }),
+    admin
+      .from("events")
+      .select("id", { count: "exact", head: true })
+      .eq("published", true),
 
-      supabase
-        .from("team_members")
-        .select("id", { count: "exact", head: true })
-        .not("checked_in_at", "is", null),
-    ]);
+    admin
+      .from("registrations")
+      .select("id", { count: "exact", head: true })
+      .is("cancelled_at", null),
+
+    admin
+      .from("team_members")
+      .select("id", { count: "exact", head: true })
+      .not("checked_in_at", "is", null),
+
+    admin.auth.admin.listUsers({
+      page: 1,
+      perPage: 1000,
+    }),
+
+    admin
+      .from("audit_logs")
+      .select("id,action,target_type,target_id,actor_email,created_at,details")
+      .order("created_at", { ascending: false })
+      .limit(10),
+  ]);
+
+  const events = eventResult.data ?? [];
+  const now = Date.now();
+
+  const upcomingEvents = events.filter(
+    (event) =>
+      event.published &&
+      new Date(event.starts_at).getTime() > now
+  ).length;
+
+  const ongoingEvents = events.filter(
+    (event) =>
+      event.published &&
+      new Date(event.starts_at).getTime() <= now &&
+      new Date(event.ends_at).getTime() >= now
+  ).length;
+
+  const totalRegistrations = registrationsResult.count ?? 0;
+  const checkedInMembers = attendanceResult.count ?? 0;
+
+  const attendanceRate =
+    totalRegistrations > 0
+      ? Math.round(
+          (checkedInMembers / totalRegistrations) * 100
+        )
+      : 0;
+
+  const stats = [
+    {
+      title: "Total Users",
+      value: usersResult.error
+        ? "—"
+        : String(usersResult.data.users.length),
+      description: "Registered platform accounts",
+    },
+    {
+      title: "Total Events",
+      value: eventResult.error ? "—" : String(events.length),
+      description: "All created events",
+    },
+    {
+      title: "Published Events",
+      value: publishedResult.error
+        ? "—"
+        : String(publishedResult.count ?? 0),
+      description: "Visible to students",
+    },
+    {
+      title: "Upcoming Events",
+      value: eventResult.error ? "—" : String(upcomingEvents),
+      description: "Scheduled for the future",
+    },
+    {
+      title: "Ongoing Events",
+      value: eventResult.error ? "—" : String(ongoingEvents),
+      description: "Currently in progress",
+    },
+    {
+      title: "Registrations",
+      value: registrationsResult.error
+        ? "—"
+        : String(totalRegistrations),
+      description: "Active registrations",
+    },
+    {
+      title: "Checked-in Members",
+      value: attendanceResult.error
+        ? "—"
+        : String(checkedInMembers),
+      description: `${attendanceRate}% attendance against active registrations`,
+    },
+  ];
 
   return (
     <EventShell staff={role}>
-      <section>
-        <p>EVENTHUB / ADMINISTRATION</p>
-
-        <h1>Admin Dashboard</h1>
-
-        <p>
-          Welcome to your club management dashboard.
-          Monitor events, registrations and attendance
-          from one place.
-        </p>
-      </section>
-
-      <section style={{ marginTop: 32 }}>
-        <h2>Platform Overview</h2>
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns:
-              "repeat(auto-fit, minmax(210px, 1fr))",
-            gap: 16,
-            marginTop: 20,
-          }}
-        >
-          <StatCard
-            title="Total Events"
-            value={events.error ? "—" : String(events.count ?? 0)}
-            description="All created events"
-          />
-
-          <StatCard
-            title="Published Events"
-            value={
-              published.error ? "—" : String(published.count ?? 0)
-            }
-            description="Visible on the student dashboard"
-          />
-
-          <StatCard
-            title="Registrations"
-            value={
-              registrations.error
-                ? "—"
-                : String(registrations.count ?? 0)
-            }
-            description="Total event registrations"
-          />
-
-          <StatCard
-            title="Checked-in Members"
-            value={
-              attendance.error
-                ? "—"
-                : String(attendance.count ?? 0)
-            }
-            description="Members with verified attendance"
-          />
+      <section className="admin-page-heading">
+        <div>
+          <p className="admin-eyebrow">EVENTHUB / ADMINISTRATION</p>
+          <h1>Admin Dashboard</h1>
+          <p>
+            Monitor your platform, manage events and track
+            registrations and attendance from one place.
+          </p>
         </div>
       </section>
 
-      <section className="eh-panel" style={{ marginTop: 28 }}>
-        <h2>Quick Actions</h2>
+      <section className="admin-dashboard-section">
+        <div className="admin-section-heading">
+          <div>
+            <h2>Platform Overview</h2>
+            <p>Your platform statistics at a glance.</p>
+          </div>
+        </div>
 
-        <p>Manage the major activities of your club.</p>
+        <div className="admin-stats-grid">
+          {stats.map((stat) => (
+            <StatCard key={stat.title} {...stat} />
+          ))}
+        </div>
+      </section>
+
+      <section className="eh-panel admin-analytics-panel">
+        <div className="admin-section-heading">
+          <div>
+            <h2>Attendance Overview</h2>
+            <p>Checked-in members compared with active registrations.</p>
+          </div>
+
+          <strong className="admin-attendance-percentage">
+            {attendanceRate}%
+          </strong>
+        </div>
 
         <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 12,
-            marginTop: 18,
-          }}
+          className="admin-attendance-track"
+          role="progressbar"
+          aria-valuenow={attendanceRate}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Attendance rate"
         >
-          <a className="eh-button" href="/organizer">
-            Manage Events →
-          </a>
-
-          <a className="eh-button secondary" href="/admin/users">
-            User Management →
-          </a>
-
-          <a className="eh-button secondary" href="/check-in">
-            Venue Check-in →
-          </a>
-
-          <a className="eh-button secondary" href="/dashboard">
-            Explore Events →
-          </a>
+          <div
+            className="admin-attendance-fill"
+            style={{ width: `${attendanceRate}%` }}
+          />
         </div>
+
+        <div className="admin-attendance-legend">
+          <span>
+            <i className="admin-legend-dot checked" />
+            Checked-in: {checkedInMembers}
+          </span>
+          <span>
+            <i className="admin-legend-dot registered" />
+            Active registrations: {totalRegistrations}
+          </span>
+        </div>
+      </section>
+
+      <section className="eh-panel admin-quick-actions">
+        <div className="admin-section-heading">
+          <div>
+            <h2>Quick Actions</h2>
+            <p>Manage the major activities of your club.</p>
+          </div>
+        </div>
+
+        <div className="admin-action-grid">
+          <Link href="/admin/events" className="admin-action-card">
+            <span>01</span>
+            <strong>Manage Events</strong>
+            <small>Create, edit, publish and monitor events</small>
+            <b>Open Management →</b>
+          </Link>
+
+          <Link href="/admin/users" className="admin-action-card">
+            <span>02</span>
+            <strong>User Management</strong>
+            <small>View users and manage platform roles</small>
+            <b>Manage Users →</b>
+          </Link>
+
+          <Link href="/check-in" className="admin-action-card">
+            <span>03</span>
+            <strong>Venue Check-in</strong>
+            <small>Verify attendee passes and attendance</small>
+            <b>Open Check-in →</b>
+          </Link>
+
+          <Link href="/dashboard" className="admin-action-card">
+            <span>04</span>
+            <strong>Explore Events</strong>
+            <small>View the student event experience</small>
+            <b>View Events →</b>
+          </Link>
+
+          <Link href="/organizer" className="admin-action-card">
+            <span>05</span>
+            <strong>Create Event</strong>
+            <small>Add a new event to EventHub</small>
+            <b>Create Now →</b>
+          </Link>
+        </div>
+      </section>
+
+      <section className="eh-panel admin-activity-panel">
+        <div className="admin-section-heading">
+          <div>
+            <h2>Recent Activity</h2>
+            <p>Latest recorded administrative actions.</p>
+          </div>
+        </div>
+
+        {activityResult.error ? (
+          <p className="admin-muted">
+            Activity history is currently unavailable.
+          </p>
+        ) : !activityResult.data?.length ? (
+          <p className="admin-muted">
+            No recent activity has been recorded yet.
+          </p>
+        ) : (
+          <div className="admin-activity-list">
+            {activityResult.data.map((item) => {
+              const details =
+                item.details &&
+                typeof item.details === "object" &&
+                !Array.isArray(item.details)
+                  ? (item.details as Record<string, unknown>)
+                  : {};
+
+              const eventTitle =
+                typeof details.event_title === "string"
+                  ? details.event_title
+                  : null;
+
+              return (
+                <div className="admin-activity-item" key={item.id}>
+                  <div className="admin-activity-dot" />
+
+                  <div className="admin-activity-description">
+                    <strong>{readableAction(item.action)}</strong>
+                    <p>
+                      {eventTitle
+                        ? `${eventTitle} · `
+                        : ""}
+                      {item.actor_email || "System"}
+                    </p>
+                  </div>
+
+                  <time>
+                    {new Date(item.created_at).toLocaleString("en-IN", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                      timeZone: "Asia/Kolkata",
+                    })}
+                  </time>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     </EventShell>
   );
