@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { authDestination } from "@/lib/auth-redirect";
 import { createClient } from "@/lib/supabase/client";
-import { EventShell } from "@/app/components/EventShell";
+import { EventShellClient } from "@/app/components/EventShellClient";
 
 type Portal = "student" | "organizer" | "volunteer";
 
@@ -16,6 +16,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
   const signup = mode === "signup";
 
   const requestedPortal = query.get("portal");
+
   const portal: Portal | null =
     requestedPortal === "student" ||
     requestedPortal === "organizer" ||
@@ -28,12 +29,13 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
   const next = authDestination(query.get("next"));
 
   const [message, setMessage] = useState(
-     query.get("error") === "auth"
-    ? "Sign-in couldn't finish. Please try again."
-    : query.get("error") === "unauthorized"
-      ? "This account doesn't have access to the selected portal. Please use the correct portal or contact your club administrator."
-      : ""
+    query.get("error") === "auth"
+      ? "Sign-in couldn't finish. Please try again."
+      : query.get("error") === "unauthorized"
+        ? "This account doesn't have access to the selected portal. Please use the correct portal or contact your club administrator."
+        : ""
   );
+
   const [busy, setBusy] = useState(false);
 
   function callback() {
@@ -165,6 +167,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
           ? error.message
           : "Couldn't start sign-in. Please try again."
       );
+
       setBusy(false);
     }
   }
@@ -172,30 +175,21 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
   // Login portal selection screen
   if (!signup && !portal) {
     return (
-      <EventShell>
+      <EventShellClient>
         <section className="eh-panel eh-auth">
           <h1>Welcome to EventHub</h1>
           <p>Choose your portal to continue.</p>
 
           <div className="eh-auth-providers">
-            <Link
-              className="eh-button"
-              href="/login?portal=student"
-            >
+            <Link className="eh-button" href="/login?portal=student">
               Student / Participant Login
             </Link>
 
-            <Link
-              className="eh-button secondary"
-              href="/login?portal=organizer"
-            >
+            <Link className="eh-button secondary" href="/login?portal=organizer">
               Club Admin / Organizer Login
             </Link>
 
-            <Link
-              className="eh-button secondary"
-              href="/login?portal=volunteer"
-            >
+            <Link className="eh-button secondary" href="/login?portal=volunteer">
               Volunteer Login
             </Link>
           </div>
@@ -207,7 +201,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
             </Link>
           </p>
         </section>
-      </EventShell>
+      </EventShellClient>
     );
   }
 
@@ -220,7 +214,7 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
         : "Student / Participant Login";
 
   return (
-    <EventShell>
+    <EventShellClient>
       <section className="eh-panel eh-auth eh-form">
         <h1>{heading}</h1>
 
@@ -314,6 +308,6 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" }) {
           </>
         )}
       </section>
-    </EventShell>
+    </EventShellClient>
   );
 }

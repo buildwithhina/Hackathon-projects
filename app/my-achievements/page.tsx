@@ -32,7 +32,7 @@ export default async function MyAchievementsPage() {
         </p>
 
         {error ? (
-          <p role="alert">Certificates couldn't load. Please try again.</p>
+          <p role="alert">Certificates couldn&apos;t load. Please try again.</p>
         ) : !certificates?.length ? (
           <div>
             <h2>No certificates yet</h2>

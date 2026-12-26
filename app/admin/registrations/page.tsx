@@ -120,10 +120,6 @@ export default async function AdminRegistrationsPage() {
     (item) => item.status !== "active" || item.cancelled_at
   );
 
-  const allMembers = registrations.flatMap(
-    (item) => item.team_members ?? []
-  );
-
   const activeMembers = registrations
     .filter((item) => item.status === "active" && !item.cancelled_at)
     .flatMap((item) => item.team_members ?? [])

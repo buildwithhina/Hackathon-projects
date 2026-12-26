@@ -234,7 +234,7 @@ async function Events({
         <div className="eh-section-head">
           <div>
             <span className="eh-eyebrow">
-              ✦ WHAT'S HAPPENING
+              ✦ WHAT&apos;S HAPPENING
             </span>
 
             <h2>
@@ -296,7 +296,7 @@ async function Events({
 
         {result.error ? (
           <p className="eh-notice" role="alert">
-            Events couldn't load. Refresh the page to try again.
+            Events couldn&apos;t load. Refresh the page to try again.
           </p>
         ) : !filteredEvents.length ? (
           <div className="eh-empty-state">

@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { EventControls } from "./EventControls";
 
 type AdminEvent = {
@@ -31,8 +32,7 @@ type EventLifecycle =
   | "Completed"
   | "Registration closed";
 
-function getLifecycle(event: AdminEvent): EventLifecycle {
-  const now = Date.now();
+function getLifecycle(event: AdminEvent, now: number): EventLifecycle {
   const start = new Date(event.starts_at).getTime();
   const end = new Date(event.ends_at).getTime();
   const deadline = new Date(event.registration_deadline).getTime();
@@ -58,6 +58,17 @@ export function AdminEventList({ events }: Props) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("newest");
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    const updateTime = () => setNow(Date.now());
+
+    updateTime();
+
+    const interval = window.setInterval(updateTime, 60_000);
+
+    return () => window.clearInterval(interval);
+  }, []);
 
   const filteredEvents = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -71,7 +82,7 @@ export function AdminEventList({ events }: Props) {
           event.venue.toLowerCase().includes(query) ||
           event.organizer.toLowerCase().includes(query);
 
-        const lifecycle = getLifecycle(event);
+        const lifecycle = getLifecycle(event, now);
 
         const matchesFilter =
           filter === "all" ||
@@ -98,7 +109,7 @@ export function AdminEventList({ events }: Props) {
 
         return sort === "oldest" ? first - second : second - first;
       });
-  }, [events, search, filter, sort]);
+  }, [events, search, filter, sort, now]);
 
   return (
     <>
@@ -185,10 +196,9 @@ export function AdminEventList({ events }: Props) {
                   )
                 : 0;
 
-            const lifecycle = getLifecycle(event);
+            const lifecycle = getLifecycle(event, now);
             const deadlinePassed =
-              Date.now() >
-              new Date(event.registration_deadline).getTime();
+              now > new Date(event.registration_deadline).getTime();
 
             return (
               <article className="admin-event-card" key={event.id}>
@@ -254,7 +264,9 @@ export function AdminEventList({ events }: Props) {
                     <span>Registration deadline</span>
                     <strong>{formatDate(event.registration_deadline)}</strong>
                     <small className={deadlinePassed ? "is-expired" : ""}>
-                      {deadlinePassed ? "Deadline passed" : "Registration window open"}
+                      {deadlinePassed
+                        ? "Deadline passed"
+                        : "Registration window open"}
                     </small>
                   </div>
 

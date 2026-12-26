@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { EventShell } from "@/app/components/EventShell";
+import { EventShellClient } from "@/app/components/EventShellClient";
 
 export default function ForgotPasswordPage() {
   const router = useRouter();
@@ -117,7 +117,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <EventShell>
+    <EventShellClient>
       <section className="eh-panel eh-auth eh-form">
         <h1>
           {recoveryMode
@@ -197,6 +197,6 @@ export default function ForgotPasswordPage() {
           Back to login
         </Link>
       </section>
-    </EventShell>
+    </EventShellClient>
   );
 }

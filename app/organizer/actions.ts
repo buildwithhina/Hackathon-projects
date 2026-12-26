@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireStaff, uuid } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyEventRegistrants } from "@/lib/notifications";
 
 export async function saveEvent(
   id: string | null,
@@ -59,6 +60,17 @@ export async function saveEvent(
   }
 
   const published = read("published") === "on";
+  const previousEventResult = id
+  ? await supabase
+      .from("events")
+      .select(
+        "title,category,description,venue,starts_at,ends_at,registration_deadline,capacity,published"
+      )
+      .eq("id", id)
+      .maybeSingle()
+  : null;
+
+const previousEvent = previousEventResult?.data ?? null;
 
   const event = {
     title,
@@ -130,7 +142,35 @@ export async function saveEvent(
       activityError
     );
   }
+  // Notify registered users when meaningful event details change.
+if (id && previousEvent) {
+  const changed =
+    previousEvent.title !== title ||
+    previousEvent.category !== category ||
+    previousEvent.description !== description ||
+    previousEvent.venue !== venue ||
+    new Date(previousEvent.starts_at).getTime() !==
+  new Date(event.starts_at).getTime()||
+    previousEvent.ends_at !== event.ends_at ||
+    previousEvent.registration_deadline !== event.registration_deadline ||
+    previousEvent.capacity !== capacity ||
+    previousEvent.published !== published;
 
+  if (changed) {
+    await notifyEventRegistrants({
+      eventId: data.id,
+      title: previousEvent.published && !published
+        ? "Event availability changed"
+        : "Event details updated",
+      message: previousEvent.published && !published
+        ? `${title} is no longer published on EventHub. Please contact the organizer for further information.`
+        : `Important details for ${title} have been updated. Please review the latest event information.`,
+      type: previousEvent.published && !published
+        ? "warning"
+        : "event",
+    });
+  }
+}
   revalidatePath("/organizer");
   revalidatePath("/dashboard");
   revalidatePath("/register");
@@ -150,6 +190,8 @@ export async function issueCertificates(
   form: FormData
 ) {
   const { supabase } = await requireStaff(true);
+    void _;
+  void form;
 
   if (!uuid.test(eventId)) {
     return "Choose a valid event.";

@@ -1,8 +1,10 @@
+
 "use server";
 
 import { revalidatePath } from "next/cache";
 import { requireStaff, uuid } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyEventRegistrants } from "@/lib/notifications";
 
 export type AdminActionResult = {
   success: boolean;
@@ -18,7 +20,7 @@ async function getAdminActor() {
 }
 
 async function recordActivity(input: {
-  eventId: string;
+  eventId: string | null;
   actorId: string;
   actorEmail: string;
   action: string;
@@ -80,6 +82,15 @@ export async function setEventPublished(
     };
   }
 
+  if (event.published === published) {
+    return {
+      success: true,
+      message: published
+        ? "Event is already published."
+        : "Event is already unpublished.",
+    };
+  }
+
   const { error } = await admin
     .from("events")
     .update({
@@ -109,11 +120,22 @@ export async function setEventPublished(
     },
   });
 
+  // Notify registered students when an event is unpublished.
+  if (!published && event.published) {
+    await notifyEventRegistrants({
+      eventId,
+      title: "Event availability changed",
+      message: `${event.title} is no longer published on EventHub. Please contact the organizer for further information.`,
+      type: "warning",
+    });
+  }
+
   revalidatePath("/admin");
   revalidatePath("/admin/events");
   revalidatePath("/organizer");
   revalidatePath("/dashboard");
   revalidatePath("/register");
+  revalidatePath("/notifications");
 
   return {
     success: true,
@@ -213,13 +235,15 @@ export async function deleteEvent(
     };
   }
 
+  // event_id is null because the event has already been deleted.
   await recordActivity({
-    eventId,
+    eventId: null,
     actorId: actor.id,
     actorEmail: actor.email ?? "Unknown",
     action: "event_deleted",
     details: {
       event_title: event.title,
+      deleted_event_id: eventId,
     },
   });
 

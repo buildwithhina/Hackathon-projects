@@ -1,5 +1,6 @@
 
 import Link from "next/link";
+import Image from "next/image";
 import { EventShell } from "@/app/components/EventShell";
 
 const features = [
@@ -108,7 +109,7 @@ export default function Home() {
             </div>
 
             <div className="eh-home-floating-tag eh-home-tag-two">
-              <span>●</span> Make memories
+              <span>◉</span> Make memories
             </div>
           </div>
         </section>
@@ -170,10 +171,14 @@ export default function Home() {
 
           <div className="eh-opportunity-grid">
             <article className="eh-opportunity-card">
-              <img
+              <Image
                 src="https://images.unsplash.com/photo-1504384308090-c894fdcc538d?w=900&auto=format&fit=crop&q=85"
                 alt="Students working together at a hackathon"
+                width={900}
+                height={600}
+                unoptimized
               />
+
               <div className="eh-opportunity-overlay">
                 <span>01 / BUILD SOMETHING NEW</span>
                 <h3>Hackathons</h3>
@@ -183,10 +188,14 @@ export default function Home() {
             </article>
 
             <article className="eh-opportunity-card">
-              <img
+              <Image
                 src="https://images.unsplash.com/photo-1523580494863-6f3031224c94?w=900&auto=format&fit=crop&q=85"
                 alt="Students attending a competition"
+                width={900}
+                height={600}
+                unoptimized
               />
+
               <div className="eh-opportunity-overlay">
                 <span>02 / SHOW YOUR SKILLS</span>
                 <h3>Competitions</h3>
@@ -203,9 +212,11 @@ export default function Home() {
             <span className="eh-home-eyebrow">
               EVERY MILESTONE MATTERS
             </span>
+
             <h2>
               Certificates & <span>Achievements</span>
             </h2>
+
             <p>
               Every event you participate in is an opportunity to learn,
               grow and create something worth showcasing.
@@ -236,15 +247,17 @@ export default function Home() {
               <p>Celebrate every step of your journey.</p>
               <span className="eh-certificate-seal">★</span>
             </div>
+
             <span className="eh-achievement-floating">YOUR GROWTH ✨</span>
           </div>
         </section>
 
-
         {/* BOTTOM CTA */}
         <section className="eh-home-cta">
           <div>
-            <span className="eh-home-eyebrow">YOUR NEXT EXPERIENCE STARTS HERE</span>
+            <span className="eh-home-eyebrow">
+              YOUR NEXT EXPERIENCE STARTS HERE
+            </span>
             <h2>Ready to be part of something <span>great?</span></h2>
             <p>Find your next event and make it memorable.</p>
           </div>
