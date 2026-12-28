@@ -1,4 +1,3 @@
-
 "use client";
 
 import { startTransition, useActionState } from "react";
@@ -19,10 +18,9 @@ type Event = {
 
 function localTime(value?: string) {
   if (!value) return "";
-
-  return new Date(
-    Date.parse(value) + 330 * 60 * 1000
-  ).toISOString().slice(0, 16);
+  return new Date(Date.parse(value) + 330 * 60 * 1000)
+    .toISOString()
+    .slice(0, 16);
 }
 
 function datePart(value?: string) {
@@ -64,15 +62,13 @@ function combineDateTime(form: FormData, field: string) {
   }
 
   let hours = hour % 12;
+  if (period === "PM") hours += 12;
 
-  if (period === "PM") {
-    hours += 12;
-  }
-
-  return `${date}T${String(hours).padStart(2, "0")}:${String(
-    minute
-  ).padStart(2, "0")}`;
+  return `${date}T${String(hours).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
+
+const inputClass =
+  "w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20";
 
 function DateTimeField({
   label,
@@ -86,20 +82,21 @@ function DateTimeField({
   const parts = timeParts(value);
 
   return (
-    <div className="eh-datetime-field">
-      <label>
-        {label}
+    <div className="rounded-2xl border border-line bg-bg/40 p-4 space-y-3">
+      <label className="block space-y-1.5">
+        <span className="text-xs font-medium text-muted">{label}</span>
         <input
           type="date"
           name={`${name}Date`}
           required
           defaultValue={datePart(value)}
+          className={inputClass}
         />
       </label>
 
-      <div className="eh-time-row">
-        <label>
-          Hour
+      <div className="grid grid-cols-3 gap-2.5">
+        <label className="block space-y-1">
+          <span className="text-[11px] text-muted">Hour</span>
           <input
             type="number"
             name={`${name}Hour`}
@@ -108,11 +105,12 @@ function DateTimeField({
             placeholder="HH"
             required
             defaultValue={parts.hour}
+            className={inputClass}
           />
         </label>
 
-        <label>
-          Minute
+        <label className="block space-y-1">
+          <span className="text-[11px] text-muted">Min</span>
           <input
             type="number"
             name={`${name}Minute`}
@@ -121,15 +119,17 @@ function DateTimeField({
             placeholder="MM"
             required
             defaultValue={parts.minute}
+            className={inputClass}
           />
         </label>
 
-        <label>
-          AM / PM
+        <label className="block space-y-1">
+          <span className="text-[11px] text-muted">AM/PM</span>
           <select
             name={`${name}Period`}
             defaultValue={parts.period}
             required
+            className={inputClass}
           >
             <option value="AM">AM</option>
             <option value="PM">PM</option>
@@ -148,53 +148,57 @@ export function EventForm({ event }: { event?: Event }) {
 
   return (
     <form
-      className="eh-form"
       onSubmit={(e) => {
         e.preventDefault();
-
         const form = new FormData(e.currentTarget);
-
         form.set("starts", combineDateTime(form, "starts"));
         form.set("ends", combineDateTime(form, "ends"));
         form.set("deadline", combineDateTime(form, "deadline"));
-
         startTransition(() => action(form));
       }}
     >
-      <fieldset disabled={pending}>
-        <div className="eh-fields">
-          <label>
-            Event name
+      <fieldset disabled={pending} className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-muted">Event name</span>
             <input
               name="title"
               required
               maxLength={120}
               defaultValue={event?.title}
+              placeholder="e.g. Campus AI Hackathon 2026"
+              className={inputClass}
             />
           </label>
 
-          <label>
-            Category
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-muted">Category</span>
             <input
               name="category"
               required
               maxLength={60}
               defaultValue={event?.category}
+              placeholder="e.g. Hackathon, Workshop"
+              className={inputClass}
             />
           </label>
 
-          <label>
-            Venue
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-muted">Venue</span>
             <input
               name="venue"
               required
               maxLength={160}
               defaultValue={event?.venue}
+              placeholder="e.g. Main Auditorium"
+              className={inputClass}
             />
           </label>
 
-          <label>
-            Attendee capacity
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-muted">
+              Attendee capacity
+            </span>
             <input
               name="capacity"
               type="number"
@@ -202,21 +206,23 @@ export function EventForm({ event }: { event?: Event }) {
               max={2147483647}
               required
               defaultValue={event?.capacity}
+              placeholder="150"
+              className={inputClass}
             />
           </label>
+        </div>
 
+        <div className="grid gap-4 lg:grid-cols-3">
           <DateTimeField
             label="Starts (IST)"
             name="starts"
             value={event?.starts_at}
           />
-
           <DateTimeField
             label="Ends (IST)"
             name="ends"
             value={event?.ends_at}
           />
-
           <DateTimeField
             label="Registration deadline (IST)"
             name="deadline"
@@ -224,40 +230,48 @@ export function EventForm({ event }: { event?: Event }) {
           />
         </div>
 
-        <label>
-          Description
+        <label className="block space-y-1.5">
+          <span className="text-xs font-medium text-muted">Description</span>
           <textarea
             name="description"
             required
-            rows={3}
+            rows={4}
             maxLength={2000}
             defaultValue={event?.description}
+            placeholder="Share event highlights, eligibility, prizes, and schedule..."
+            className={inputClass}
           />
         </label>
 
-        <label className="eh-check">
+        <label className="flex items-center gap-2.5 text-sm text-ink">
           <input
             type="checkbox"
             name="published"
             defaultChecked={event?.published}
+            className="h-4 w-4 rounded border-line-strong accent-[#e10600]"
           />
           Published on the event dashboard
         </label>
 
         {message && (
           <p
-            className={`eh-notice ${
-              message === "Event saved." ? "success" : ""
-            }`}
             role="status"
+            className={`rounded-xl border px-4 py-3 text-xs ${
+              message === "Event saved."
+                ? "border-emerald-600/25 bg-emerald-50 text-emerald-800"
+                : "border-warning/35 bg-warning/10 text-warning"
+            }`}
           >
             {message}
           </p>
         )}
 
-        <button type="submit" className="eh-button">
+        <button
+          type="submit"
+          className="inline-flex items-center rounded-xl bg-accent px-6 py-3.5 text-sm font-bold text-bg transition-all hover:bg-accent-hover disabled:opacity-55"
+        >
           {pending
-            ? "Saving…"
+            ? "Saving..."
             : event
               ? "Save changes"
               : "Create event"}

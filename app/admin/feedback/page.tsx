@@ -1,9 +1,17 @@
-
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import {
+  ArrowUpRight,
+  Eye,
+  EyeOff,
+  MessageSquare,
+  Star,
+} from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
 import { requireStaff } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { SectionHeader } from "@/app/components/ui/SectionHeader";
+import { StatCard } from "@/app/components/ui/StatCard";
 import { updateFeedbackVisibility } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +41,9 @@ type SearchParams = {
   rating?: string;
 };
 
+const inputClass =
+  "w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20";
+
 export default async function AdminFeedbackPage({
   searchParams,
 }: PageProps<"/admin/feedback">) {
@@ -56,20 +67,10 @@ export default async function AdminFeedbackPage({
   }
 
   const feedback = (data ?? []) as unknown as FeedbackRow[];
+  const visible = feedback.filter((item) => item.status === "visible");
+  const hidden = feedback.filter((item) => item.status === "hidden");
 
-  const visible = feedback.filter(
-    (item) => item.status === "visible"
-  );
-
-  const hidden = feedback.filter(
-    (item) => item.status === "hidden"
-  );
-
-  const totalRating = visible.reduce(
-    (sum, item) => sum + item.rating,
-    0
-  );
-
+  const totalRating = visible.reduce((sum, item) => sum + item.rating, 0);
   const averageRating = visible.length
     ? (totalRating / visible.length).toFixed(1)
     : "—";
@@ -117,15 +118,9 @@ export default async function AdminFeedbackPage({
       selectedStatus === "all" || item.status === selectedStatus;
 
     const matchesRating =
-      selectedRating === "all" ||
-      item.rating === Number(selectedRating);
+      selectedRating === "all" || item.rating === Number(selectedRating);
 
-    return (
-      matchesSearch &&
-      matchesEvent &&
-      matchesStatus &&
-      matchesRating
-    );
+    return matchesSearch && matchesEvent && matchesStatus && matchesRating;
   });
 
   const eventOptions = [
@@ -139,275 +134,304 @@ export default async function AdminFeedbackPage({
 
   return (
     <EventShell staff="admin">
-      <div className="eh-page-heading">
-        <p className="eh-category">EVENTHUB / ADMINISTRATION</p>
-        <h1>Feedback & Reviews</h1>
-        <p>
-          Monitor student experiences, event ratings and review quality.
-        </p>
-      </div>
+      <div className="space-y-10">
+        <SectionHeader
+          eyebrow="EventHub / Administration"
+          title="Feedback &"
+          accent="reviews"
+          description="Monitor student experiences, event ratings, and review visibility."
+          action={
+            <Link
+              href="/admin/events"
+              className="inline-flex items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink hover:border-accent/50 hover:text-accent"
+            >
+              Event management
+              <ArrowUpRight className="h-4 w-4" />
+            </Link>
+          }
+        />
 
-      {params.updated === "1" && (
-        <p className="eh-notice" role="status">
-          Feedback visibility updated successfully.
-        </p>
-      )}
-
-      {params.error === "invalid" && (
-        <p className="eh-notice" role="alert">
-          Invalid feedback moderation request.
-        </p>
-      )}
-
-      {params.error === "failed" && (
-        <p className="eh-notice" role="alert">
-          Feedback could not be updated. Please try again.
-        </p>
-      )}
-
-      {error && (
-        <p className="eh-notice" role="alert">
-          Feedback could not be loaded.
-        </p>
-      )}
-
-      <section className="eh-stats-grid">
-        <div className="eh-panel">
-          <p>Total reviews</p>
-          <h2>{feedback.length}</h2>
-        </div>
-
-        <div className="eh-panel">
-          <p>Average visible rating</p>
-          <h2>{averageRating} / 5</h2>
-        </div>
-
-        <div className="eh-panel">
-          <p>Visible reviews</p>
-          <h2>{visible.length}</h2>
-        </div>
-
-        <div className="eh-panel">
-          <p>Hidden reviews</p>
-          <h2>{hidden.length}</h2>
-        </div>
-      </section>
-
-      <section className="eh-section">
-        <div className="eh-section-heading">
-          <div>
-            <p className="eh-category">EVENT PERFORMANCE</p>
-            <h2>Event-wise ratings</h2>
-          </div>
-        </div>
-
-        {eventStats.size === 0 ? (
-          <section className="eh-panel">
-            <p>No visible reviews are available yet.</p>
-          </section>
-        ) : (
-          <div className="eh-grid">
-            {[...eventStats.entries()].map(([eventId, stats]) => (
-              <section className="eh-panel" key={eventId}>
-                <h3>{stats.title}</h3>
-                <p
-                  style={{
-                    color: "#f5c45e",
-                    fontSize: "1.4rem",
-                    letterSpacing: "3px",
-                  }}
-                >
-                  ★ {(stats.rating / stats.total).toFixed(1)} / 5
-                </p>
-                <p>{stats.total} visible reviews</p>
-              </section>
-            ))}
-          </div>
+        {params.updated === "1" && (
+          <p
+            role="status"
+            className="rounded-2xl border border-emerald-600/25 bg-emerald-50 px-5 py-4 text-sm text-emerald-800"
+          >
+            Feedback visibility updated successfully.
+          </p>
         )}
-      </section>
 
-      <section className="eh-section">
-        <div className="eh-section-heading">
+        {params.error === "invalid" && (
+          <p
+            role="alert"
+            className="rounded-2xl border border-danger/35 bg-danger/10 px-5 py-4 text-sm text-danger"
+          >
+            Invalid feedback moderation request.
+          </p>
+        )}
+
+        {params.error === "failed" && (
+          <p
+            role="alert"
+            className="rounded-2xl border border-danger/35 bg-danger/10 px-5 py-4 text-sm text-danger"
+          >
+            Feedback could not be updated. Please try again.
+          </p>
+        )}
+
+        {error && (
+          <p
+            role="alert"
+            className="rounded-2xl border border-danger/35 bg-danger/10 px-5 py-4 text-sm text-danger"
+          >
+            Feedback could not be loaded.
+          </p>
+        )}
+
+        <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            icon={<MessageSquare className="h-5 w-5" />}
+            label="Total reviews"
+            value={feedback.length}
+            caption="All time"
+            tone="accent"
+          />
+          <StatCard
+            icon={<Star className="h-5 w-5" />}
+            label="Average visible rating"
+            value={`${averageRating} / 5`}
+            caption="Satisfaction"
+            tone="amber"
+          />
+          <StatCard
+            icon={<Eye className="h-5 w-5" />}
+            label="Visible reviews"
+            value={visible.length}
+            caption="Public"
+            tone="emerald"
+          />
+          <StatCard
+            icon={<EyeOff className="h-5 w-5" />}
+            label="Hidden reviews"
+            value={hidden.length}
+            caption="Moderated"
+            tone="accent"
+          />
+        </section>
+
+        {/* Event-wise Ratings */}
+        <section className="space-y-5">
+          <h2 className="font-display text-2xl font-bold text-ink">
+            Event-wise ratings
+          </h2>
+
+          {eventStats.size === 0 ? (
+            <p className="rounded-2xl border border-dashed border-line-strong p-8 text-center text-sm text-muted">
+              No visible reviews are available yet.
+            </p>
+          ) : (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {[...eventStats.entries()].map(([eventId, stats]) => (
+                <article
+                  key={eventId}
+                  className="rounded-2xl border border-line bg-surface p-6 space-y-2"
+                >
+                  <h3 className="font-display text-lg font-bold text-ink">
+                    {stats.title}
+                  </h3>
+                  <p className="flex items-center gap-2 font-display text-2xl font-bold text-warning">
+                    <Star className="h-5 w-5 fill-warning" />
+                    {(stats.rating / stats.total).toFixed(1)} / 5
+                  </p>
+                  <p className="text-xs text-muted">
+                    {stats.total} visible reviews
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Moderation Filters & List */}
+        <section className="space-y-6">
           <div>
-            <p className="eh-category">MODERATION</p>
-            <h2>All student reviews</h2>
-            <p className="eh-muted">
+            <h2 className="font-display text-2xl font-bold text-ink">
+              All student reviews
+            </h2>
+            <p className="mt-1 text-xs text-muted">
               Showing {filteredFeedback.length} of {feedback.length} reviews
             </p>
           </div>
 
-          <Link
-            href="/admin/events"
-            className="eh-button eh-button-secondary"
+          <form
+            method="GET"
+            action="/admin/feedback"
+            className="grid gap-4 rounded-3xl border border-line bg-surface p-6 sm:grid-cols-2 lg:grid-cols-5 items-end"
           >
-            Event management
-          </Link>
-        </div>
+            <label className="block space-y-1.5">
+              <span className="text-xs text-muted">Search reviews</span>
+              <input
+                type="search"
+                name="q"
+                defaultValue={params.q ?? ""}
+                placeholder="Review, event, reviewer..."
+                className={inputClass}
+              />
+            </label>
 
-        <form
-          method="GET"
-          action="/admin/feedback"
-          className="eh-panel"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-            gap: "14px",
-            alignItems: "end",
-          }}
-        >
-          <label>
-            <span className="eh-muted">Search reviews</span>
-            <input
-              type="search"
-              name="q"
-              defaultValue={params.q ?? ""}
-              placeholder="Review, event or reviewer..."
-              className="eh-input"
-            />
-          </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs text-muted">Event</span>
+              <select
+                name="event"
+                defaultValue={selectedEvent}
+                className={inputClass}
+              >
+                <option value="all">All events</option>
+                {eventOptions.map(([eventId, title]) => (
+                  <option key={eventId} value={eventId}>
+                    {title}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          <label>
-            <span className="eh-muted">Event</span>
-            <select
-              name="event"
-              defaultValue={selectedEvent}
-              className="eh-input"
-            >
-              <option value="all">All events</option>
-              {eventOptions.map(([eventId, title]) => (
-                <option key={eventId} value={eventId}>
-                  {title}
-                </option>
-              ))}
-            </select>
-          </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs text-muted">Visibility</span>
+              <select
+                name="status"
+                defaultValue={selectedStatus}
+                className={inputClass}
+              >
+                <option value="all">All reviews</option>
+                <option value="visible">Visible</option>
+                <option value="hidden">Hidden</option>
+              </select>
+            </label>
 
-          <label>
-            <span className="eh-muted">Visibility</span>
-            <select
-              name="status"
-              defaultValue={selectedStatus}
-              className="eh-input"
-            >
-              <option value="all">All reviews</option>
-              <option value="visible">Visible</option>
-              <option value="hidden">Hidden</option>
-            </select>
-          </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs text-muted">Rating</span>
+              <select
+                name="rating"
+                defaultValue={selectedRating}
+                className={inputClass}
+              >
+                <option value="all">All ratings</option>
+                {[5, 4, 3, 2, 1].map((rating) => (
+                  <option key={rating} value={rating}>
+                    {rating} stars
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          <label>
-            <span className="eh-muted">Rating</span>
-            <select
-              name="rating"
-              defaultValue={selectedRating}
-              className="eh-input"
-            >
-              <option value="all">All ratings</option>
-              {[5, 4, 3, 2, 1].map((rating) => (
-                <option key={rating} value={rating}>
-                  {rating} stars
-                </option>
-              ))}
-            </select>
-          </label>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                className="flex-1 rounded-xl bg-accent px-4 py-2.5 text-xs font-bold text-bg hover:bg-accent-hover"
+              >
+                Apply
+              </button>
+              <Link
+                href="/admin/feedback"
+                className="rounded-xl border border-line-strong bg-surface-elevated px-3.5 py-2.5 text-xs font-semibold text-ink hover:border-accent/50"
+              >
+                Reset
+              </Link>
+            </div>
+          </form>
 
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-            <button type="submit" className="eh-button">
-              Apply filters
-            </button>
-            <Link
-              href="/admin/feedback"
-              className="eh-button eh-button-secondary"
-            >
-              Reset
-            </Link>
-          </div>
-        </form>
-
-        {!filteredFeedback.length ? (
-          <section className="eh-panel">
-            <h3>No matching reviews</h3>
-            <p>Try changing your search or filters.</p>
-          </section>
-        ) : (
-          <div className="eh-grid">
-            {filteredFeedback.map((item) => (
-              <article className="eh-panel" key={item.id}>
-                <p className="eh-category">
-                  {item.events?.title ?? "Unknown event"}
-                </p>
-
-                <h3>
-                  <span style={{ color: "#f5c45e" }}>
-                    {"★".repeat(item.rating)}
-                    {"☆".repeat(5 - item.rating)}
-                  </span>{" "}
-                  {item.rating}/5
-                </h3>
-
-                <p>{item.review}</p>
-
-                <div
-                  style={{
-                    padding: "12px",
-                    borderRadius: "10px",
-                    background: "rgba(255,255,255,0.04)",
-                    margin: "14px 0",
-                  }}
+          {!filteredFeedback.length ? (
+            <div className="rounded-2xl border border-dashed border-line-strong p-10 text-center text-sm text-muted">
+              No matching reviews. Try adjusting your filters.
+            </div>
+          ) : (
+            <div className="grid gap-5 md:grid-cols-2">
+              {filteredFeedback.map((item) => (
+                <article
+                  key={item.id}
+                  className="flex flex-col justify-between rounded-2xl border border-line bg-surface p-6 space-y-4"
                 >
-                  <p className="eh-muted">Reviewer identity · Admin only</p>
-                  <strong>
-                    {item.show_name && item.display_name
-                      ? item.display_name
-                      : "Anonymous reviewer"}
-                  </strong>
-                  <p className="eh-muted">
-                    {item.show_name
-                      ? "Public name consented"
-                      : "Publicly anonymous"}
-                  </p>
-                  <p className="eh-muted">
-                    User ID: {item.user_id.slice(0, 8)}…
-                  </p>
-                </div>
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">
+                        {item.events?.title ?? "Unknown event"}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${
+                          item.status === "visible"
+                            ? "border-emerald-600/25 bg-emerald-50 text-emerald-700"
+                            : "border-warning/35 bg-warning/10 text-warning"
+                        }`}
+                      >
+                        {item.status === "visible" ? "Visible" : "Hidden"}
+                      </span>
+                    </div>
 
-                <p className="eh-muted">
-                  Submitted{" "}
-                  {new Date(item.created_at).toLocaleString("en-IN")}
-                </p>
+                    <div className="flex items-center gap-1 text-warning">
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <Star
+                          key={i}
+                          className={`h-4 w-4 ${
+                            i < item.rating
+                              ? "fill-warning text-warning"
+                              : "text-line-strong"
+                          }`}
+                        />
+                      ))}
+                      <span className="ml-2 text-xs font-semibold text-ink">
+                        {item.rating}/5
+                      </span>
+                    </div>
 
-                <p>
-                  Status:{" "}
-                  <strong>
-                    {item.status === "visible" ? "Visible" : "Hidden"}
-                  </strong>
-                </p>
+                    <p className="text-sm leading-relaxed text-ink/90">
+                      {item.review}
+                    </p>
 
-                <form action={updateFeedbackVisibility}>
-                  <input
-                    type="hidden"
-                    name="feedbackId"
-                    value={item.id}
-                  />
-                  <input
-                    type="hidden"
-                    name="status"
-                    value={item.status === "visible" ? "hidden" : "visible"}
-                  />
-                  <button
-                    type="submit"
-                    className="eh-button eh-button-secondary"
-                  >
-                    {item.status === "visible"
-                      ? "Hide review"
-                      : "Restore review"}
-                  </button>
-                </form>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
+                    <div className="rounded-xl border border-line bg-bg/50 p-3.5 text-xs space-y-1">
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-muted">
+                        Reviewer identity · Admin only
+                      </p>
+                      <strong className="block text-ink">
+                        {item.show_name && item.display_name
+                          ? item.display_name
+                          : "Anonymous reviewer"}
+                      </strong>
+                      <p className="text-muted">
+                        {item.show_name
+                          ? "Public name consented"
+                          : "Publicly anonymous"}{" "}
+                        · ID: {item.user_id.slice(0, 8)}…
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                    <span className="text-[11px] text-muted">
+                      {new Date(item.created_at).toLocaleString("en-IN")}
+                    </span>
+
+                    <form action={updateFeedbackVisibility}>
+                      <input type="hidden" name="feedbackId" value={item.id} />
+                      <input
+                        type="hidden"
+                        name="status"
+                        value={item.status === "visible" ? "hidden" : "visible"}
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-xl border border-line-strong bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-accent/50 hover:text-accent"
+                      >
+                        {item.status === "visible"
+                          ? "Hide review"
+                          : "Restore review"}
+                      </button>
+                    </form>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
     </EventShell>
   );
 }

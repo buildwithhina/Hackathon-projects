@@ -1,6 +1,6 @@
-
 import { authDestination } from "@/lib/auth-redirect";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { NextResponse } from "next/server";
 
 export async function GET(request: Request) {
@@ -22,6 +22,25 @@ export async function GET(request: Request) {
 
       if (!user) {
         return NextResponse.redirect(new URL("/login?error=auth", url.origin));
+      }
+
+      // Safe Organizer self-onboarding: only assigns 'organizer' when no staff row exists.
+      if (portal === "signup-organizer") {
+        const admin = createAdminClient();
+        const { data: existing } = await admin
+          .from("eventhub_staff")
+          .select("role")
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+        if (!existing) {
+          await admin.from("eventhub_staff").insert({
+            user_id: user.id,
+            role: "organizer",
+          });
+        }
+
+        return NextResponse.redirect(new URL("/organizer", url.origin));
       }
 
       if (portal === "organizer" || portal === "volunteer") {

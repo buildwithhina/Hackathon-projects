@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { Plus, Trash2, Users } from "lucide-react";
 import { joinWaitlist, registerTeam } from "@/app/register/actions";
 
 type Props = {
@@ -40,101 +41,141 @@ export function TeamForm({
   }
 
   return (
-    <form action={formAction} className="eh-panel eh-form">
-      <h2>{waitlist ? "Join the waitlist" : "Complete your registration"}</h2>
+    <form
+      action={formAction}
+      className="rounded-3xl border border-line bg-surface p-7 sm:p-9 space-y-6"
+    >
+      <div>
+        <h2 className="font-display text-2xl font-bold text-ink">
+          {waitlist ? "Join the waitlist" : "Complete your registration"}
+        </h2>
+        <p className="mt-1.5 text-sm text-muted">
+          {waitlist
+            ? "A waitlist is currently active for this event. Join the queue and we'll notify you when your team can be registered."
+            : "Enter your team name and attendee details below."}
+        </p>
+      </div>
 
-      <p>
-        {waitlist
-          ? "A waitlist is currently active for this event. Join the queue and we'll notify you when your team can be registered."
-          : "Enter your team name and attendee details below."}
-      </p>
-
-      <label htmlFor="team">Team name</label>
-      <input
-        id="team"
-        name="team"
-        type="text"
-        maxLength={100}
-        required
-        disabled={pending}
-        placeholder="Enter your team name"
-      />
-
-      <h3>Attendee details</h3>
-
-      {members.map((member, index) => (
-        <section className="eh-member-fields" key={member}>
-          <div className="eh-row">
-            <strong>Attendee {index + 1}</strong>
-
-            {members.length > 1 && (
-              <button
-                type="button"
-                className="eh-button eh-button-secondary"
-                onClick={() => removeMember(member)}
-                disabled={pending}
-              >
-                Remove
-              </button>
-            )}
-          </div>
-
-          <label htmlFor={`name-${member}`}>Full name</label>
-          <input
-            id={`name-${member}`}
-            name="name"
-            type="text"
-            required
-            minLength={2}
-            maxLength={100}
-            disabled={pending}
-            defaultValue={index === 0 ? name : ""}
-            placeholder="Attendee name"
-          />
-
-          <label htmlFor={`email-${member}`}>Email address</label>
-          <input
-            id={`email-${member}`}
-            name="email"
-            type="email"
-            required
-            maxLength={254}
-            disabled={pending}
-            defaultValue={index === 0 ? email : ""}
-            placeholder="attendee@example.com"
-          />
-        </section>
-      ))}
-
-      {members.length < maxMembers && (
-        <button
-          type="button"
-          className="eh-button eh-button-secondary"
-          onClick={addMember}
+      <label htmlFor="team" className="block space-y-1.5">
+        <span className="text-xs font-medium text-muted">Team name</span>
+        <input
+          id="team"
+          name="team"
+          type="text"
+          maxLength={100}
+          required
           disabled={pending}
-        >
-          + Add attendee
-        </button>
-      )}
+          placeholder="Enter your team name"
+          className="w-full rounded-xl border border-line-strong bg-bg px-4 py-3 text-sm text-ink placeholder:text-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+        />
+      </label>
+
+      <div className="space-y-4">
+        <h3 className="flex items-center gap-2 font-display text-lg font-bold text-ink">
+          <Users className="h-4.5 w-4.5 text-accent" />
+          Attendee details
+        </h3>
+
+        {members.map((member, index) => (
+          <section
+            key={member}
+            className="rounded-2xl border border-line bg-bg/50 p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <strong className="font-mono text-xs uppercase tracking-wider text-accent">
+                Attendee {index + 1}
+              </strong>
+
+              {members.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => removeMember(member)}
+                  disabled={pending}
+                  className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-muted transition-colors hover:border-danger/50 hover:text-danger"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove
+                </button>
+              )}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label htmlFor={`name-${member}`} className="block space-y-1.5">
+                <span className="text-xs font-medium text-muted">Full name</span>
+                <input
+                  id={`name-${member}`}
+                  name="name"
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  disabled={pending}
+                  defaultValue={index === 0 ? name : ""}
+                  placeholder="Attendee name"
+                  className="w-full rounded-xl border border-line-strong bg-surface px-4 py-2.5 text-sm text-ink placeholder:text-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                />
+              </label>
+
+              <label htmlFor={`email-${member}`} className="block space-y-1.5">
+                <span className="text-xs font-medium text-muted">
+                  Email address
+                </span>
+                <input
+                  id={`email-${member}`}
+                  name="email"
+                  type="email"
+                  required
+                  maxLength={254}
+                  disabled={pending}
+                  defaultValue={index === 0 ? email : ""}
+                  placeholder="attendee@example.com"
+                  className="w-full rounded-xl border border-line-strong bg-surface px-4 py-2.5 text-sm text-ink placeholder:text-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                />
+              </label>
+            </div>
+          </section>
+        ))}
+
+        {members.length < maxMembers && (
+          <button
+            type="button"
+            onClick={addMember}
+            disabled={pending}
+            className="inline-flex items-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface-elevated/50 px-4 py-2.5 text-xs font-semibold text-ink transition-colors hover:border-accent/60 hover:text-accent"
+          >
+            <Plus className="h-4 w-4" />
+            Add attendee
+          </button>
+        )}
+      </div>
 
       {message && (
-        <p className="eh-notice" role="alert" aria-live="polite">
+        <p
+          role="alert"
+          aria-live="polite"
+          className="rounded-xl border border-danger/35 bg-danger/10 px-4 py-3 text-xs text-danger"
+        >
           {message}
         </p>
       )}
 
-      <button className="eh-button" type="submit" disabled={pending}>
-        {pending
-          ? "Please wait..."
-          : waitlist
-            ? "Join waitlist"
-            : "Confirm registration"}
-      </button>
-
-      <p className="eh-muted">
-        {members.length} attendee{members.length === 1 ? "" : "s"} added
-        {waitlist ? " · Maximum 20 attendees" : ""}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
+        <p className="text-xs text-muted">
+          {members.length} attendee{members.length === 1 ? "" : "s"} added
+          {waitlist ? " · Maximum 20 attendees" : ""}
+        </p>
+        <button
+          type="submit"
+          disabled={pending}
+          className="inline-flex items-center justify-center rounded-xl bg-accent px-6 py-3.5 text-sm font-bold text-bg transition-all hover:bg-accent-hover disabled:opacity-55"
+        >
+          {pending
+            ? "Please wait..."
+            : waitlist
+              ? "Join waitlist"
+              : "Confirm registration"}
+        </button>
+      </div>
     </form>
   );
 }

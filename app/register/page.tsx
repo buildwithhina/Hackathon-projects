@@ -1,6 +1,15 @@
-
 import Link from "next/link";
 import { Suspense } from "react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  Star,
+  Users,
+} from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
 import { TeamForm } from "@/app/register/TeamForm";
 import { eventDate, eventFields, uuid } from "@/lib/events";
@@ -14,7 +23,7 @@ export default function RegisterPage({
     <Suspense
       fallback={
         <EventShell>
-          <p>Loading event...</p>
+          <div className="h-96 animate-pulse rounded-3xl border border-line bg-surface" />
         </EventShell>
       }
     >
@@ -33,10 +42,18 @@ async function Registration({
   if (typeof id !== "string" || !uuid.test(id)) {
     return (
       <EventShell>
-        <h1>Choose an event</h1>
-        <Link className="eh-button" href="/dashboard">
-          Explore events
-        </Link>
+        <div className="rounded-3xl border border-line bg-surface p-10 text-center">
+          <h1 className="font-display text-3xl font-bold text-ink">
+            Choose an event
+          </h1>
+          <Link
+            href="/dashboard"
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+          >
+            Explore events
+            <ArrowUpRight className="h-4 w-4" />
+          </Link>
+        </div>
       </EventShell>
     );
   }
@@ -77,13 +94,19 @@ async function Registration({
   if (!event.data) {
     return (
       <EventShell>
-        <h1>
-          {event.error
-            ? "Could not load this event"
-            : "Event unavailable"}
-        </h1>
-
-        <Link href="/dashboard">Back to events</Link>
+        <div className="rounded-3xl border border-line bg-surface p-10 text-center">
+          <h1 className="font-display text-3xl font-bold text-ink">
+            {event.error
+              ? "Could not load this event"
+              : "Event unavailable"}
+          </h1>
+          <Link
+            href="/dashboard"
+            className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline"
+          >
+            <ArrowLeft className="h-4 w-4" /> Back to events
+          </Link>
+        </div>
       </EventShell>
     );
   }
@@ -114,263 +137,260 @@ async function Registration({
       ])
     : [null, null];
 
-  // Server Component: evaluate the current time for this request.
   // eslint-disable-next-line react-hooks/purity
   const currentTime = Date.now();
+  const closed = Date.parse(info.registration_deadline) <= currentTime;
 
-  const closed =
-    Date.parse(info.registration_deadline) <= currentTime;
-
-  // A queue must be respected even when some seats are available.
-  // If queue count cannot be read, the database RPC still prevents bypass.
   const waitingCount = queue.count ?? 0;
   const queueCheckFailed = Boolean(queue.error);
-
   const waitlistMode =
-    availableSeats === 0 ||
-    waitingCount > 0 ||
-    queueCheckFailed;
+    availableSeats === 0 || waitingCount > 0 || queueCheckFailed;
+
+  const allReviews = reviews.data ?? [];
+  const reviewCount = allReviews.length;
+  const displayedReviews = allReviews.slice(0, 10);
+  const average =
+    reviewCount > 0
+      ? allReviews.reduce((sum, item) => sum + item.rating, 0) / reviewCount
+      : 0;
 
   return (
     <EventShell signedIn={Boolean(user)}>
-      <Link className="eh-back" href="/dashboard">
-        ← Explore events
-      </Link>
+      <div className="space-y-8">
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-accent"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Explore events
+        </Link>
 
-      <div className="eh-split">
-        <section className="eh-panel eh-event-info">
-          <p className="eh-category">{info.category}</p>
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Event Info */}
+          <section className="rounded-3xl border border-line bg-surface p-7 sm:p-9 lg:col-span-7 space-y-6">
+            <div>
+              <span className="inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-accent">
+                {info.category}
+              </span>
+              <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+                {info.title}
+              </h1>
+              <p className="mt-3 text-base leading-relaxed text-muted">
+                {info.description}
+              </p>
+            </div>
 
-          <h1>{info.title}</h1>
+            <dl className="grid gap-4 border-t border-line pt-6 sm:grid-cols-2">
+              <div className="rounded-xl border border-line bg-bg/50 p-4">
+                <dt className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                  <Calendar className="h-3.5 w-3.5 text-accent" /> Starts
+                </dt>
+                <dd className="mt-1.5 text-sm font-semibold text-ink">
+                  {eventDate(info.starts_at)}
+                </dd>
+              </div>
+              <div className="rounded-xl border border-line bg-bg/50 p-4">
+                <dt className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                  <Calendar className="h-3.5 w-3.5 text-accent" /> Ends
+                </dt>
+                <dd className="mt-1.5 text-sm font-semibold text-ink">
+                  {eventDate(info.ends_at)}
+                </dd>
+              </div>
+              <div className="rounded-xl border border-line bg-bg/50 p-4">
+                <dt className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                  <MapPin className="h-3.5 w-3.5 text-accent" /> Venue
+                </dt>
+                <dd className="mt-1.5 text-sm font-semibold text-ink">
+                  {info.venue}
+                </dd>
+              </div>
+              <div className="rounded-xl border border-line bg-bg/50 p-4">
+                <dt className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                  <Clock className="h-3.5 w-3.5 text-accent" /> Deadline
+                </dt>
+                <dd className="mt-1.5 text-sm font-semibold text-ink">
+                  {eventDate(info.registration_deadline)}
+                </dd>
+              </div>
+              {!closed && (
+                <div className="rounded-xl border border-accent/30 bg-accent/10 p-4 sm:col-span-2">
+                  <dt className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-accent">
+                    <Users className="h-3.5 w-3.5" /> Available seats
+                  </dt>
+                  <dd className="mt-1 font-display text-2xl font-bold text-ink">
+                    {availableSeats}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </section>
 
-          <p>{info.description}</p>
+          {/* Reviews */}
+          <section className="rounded-3xl border border-line bg-surface p-7 lg:col-span-5 space-y-5">
+            <h2 className="font-display text-2xl font-bold text-ink">
+              Event Reviews
+            </h2>
 
-          <dl>
-            <dt>Starts</dt>
-            <dd>{eventDate(info.starts_at)}</dd>
-
-            <dt>Ends</dt>
-            <dd>{eventDate(info.ends_at)}</dd>
-
-            <dt>Venue</dt>
-            <dd>{info.venue}</dd>
-
-            <dt>Registration deadline</dt>
-            <dd>{eventDate(info.registration_deadline)}</dd>
-
-            {!closed && (
+            {reviews.error ? (
+              <p className="text-sm text-muted">
+                Reviews are temporarily unavailable.
+              </p>
+            ) : reviewCount > 0 ? (
               <>
-                <dt>Available seats</dt>
-                <dd>{availableSeats}</dd>
+                <div className="flex items-center gap-2.5 rounded-xl border border-line bg-bg/50 px-4 py-3">
+                  <div className="flex items-center gap-0.5 text-warning">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star
+                        key={i}
+                        className={`h-4 w-4 ${
+                          i < Math.round(average)
+                            ? "fill-warning text-warning"
+                            : "text-line-strong"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <strong className="text-sm text-ink">
+                    {average.toFixed(1)}/5
+                  </strong>
+                  <span className="text-xs text-muted">
+                    ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})
+                  </span>
+                </div>
+
+                <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
+                  {displayedReviews.map((item) => (
+                    <article
+                      key={item.id}
+                      className="rounded-xl border border-line bg-bg/40 p-4 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-0.5 text-warning">
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <Star
+                              key={i}
+                              className={`h-3.5 w-3.5 ${
+                                i < item.rating
+                                  ? "fill-warning text-warning"
+                                  : "text-line-strong"
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <span className="font-mono text-[10px] text-muted">
+                          {new Date(item.created_at).toLocaleDateString("en-IN", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-xs leading-relaxed text-ink/90">
+                        {item.review}
+                      </p>
+                      <p className="text-[11px] text-muted">
+                        {item.show_name && item.display_name
+                          ? item.display_name
+                          : "Verified attendee"}
+                      </p>
+                    </article>
+                  ))}
+                </div>
               </>
+            ) : (
+              <p className="rounded-xl border border-dashed border-line-strong p-6 text-center text-sm text-muted">
+                No reviews yet. Be the first to share your experience after attending!
+              </p>
             )}
-          </dl>
-        </section>
+          </section>
+        </div>
 
-        <section className="eh-panel eh-event-reviews">
-          <h2>Event Reviews</h2>
-
-          {reviews.error ? (
-            <p className="eh-muted">
-              Reviews are temporarily unavailable.
+        {/* Registration Action */}
+        {registration?.data ? (
+          <section className="flex flex-col items-start justify-between gap-4 rounded-3xl border border-emerald-600/25 bg-emerald-50 p-7 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" />
+              <div>
+                <h2 className="font-display text-2xl font-bold text-ink">
+                  You&apos;re registered!
+                </h2>
+                <p className="text-sm text-emerald-800">
+                  Your QR passes are ready to view and download.
+                </p>
+              </div>
+            </div>
+            <Link
+              href={`/my-registrations?registration=${registration.data.id}`}
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+            >
+              View passes
+              <ArrowUpRight className="h-4 w-4" />
+            </Link>
+          </section>
+        ) : closed ? (
+          <section className="rounded-3xl border border-line bg-surface p-7">
+            <h2 className="font-display text-2xl font-bold text-ink">
+              Registration is closed
+            </h2>
+            <p className="mt-1.5 text-sm text-muted">
+              The registration deadline for this event has passed.
             </p>
-          ) : (
-            (() => {
-              const allReviews = reviews.data ?? [];
-              const reviewCount = allReviews.length;
-
-              const displayedReviews = allReviews.slice(0, 10);
-
-              const average =
-                reviewCount > 0
-                  ? allReviews.reduce(
-                      (sum, item) => sum + item.rating,
-                      0
-                    ) / reviewCount
-                  : 0;
-
-              return (
-                <>
-                  {reviewCount > 0 ? (
-                    <>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "10px",
-                          marginBottom: "20px",
-                        }}
-                      >
-                        <span
-                          style={{
-                            color: "#F5B942",
-                            fontSize: "20px",
-                            letterSpacing: "2px",
-                          }}
-                        >
-                          {"★".repeat(Math.round(average))}
-                          {"☆".repeat(5 - Math.round(average))}
-                        </span>
-
-                        <strong>{average.toFixed(1)}/5</strong>
-
-                        <span style={{ opacity: 0.65 }}>
-                          ({reviewCount}{" "}
-                          {reviewCount === 1 ? "review" : "reviews"})
-                        </span>
-                      </div>
-
-                      <div
-                        style={{
-                          display: "grid",
-                          gap: "14px",
-                        }}
-                      >
-                        {displayedReviews.map((item) => (
-                          <article
-                            key={item.id}
-                            style={{
-                              padding: "16px",
-                              border:
-                                "1px solid rgba(255,255,255,0.1)",
-                              borderRadius: "12px",
-                            }}
-                          >
-                            <div
-                              style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                gap: "12px",
-                                flexWrap: "wrap",
-                                marginBottom: "8px",
-                              }}
-                            >
-                              <span style={{ color: "#F5B942" }}>
-                                {"★".repeat(item.rating)}
-                                {"☆".repeat(5 - item.rating)}
-                              </span>
-
-                              <span
-                                style={{
-                                  fontSize: "12px",
-                                  opacity: 0.6,
-                                }}
-                              >
-                                {new Date(
-                                  item.created_at
-                                ).toLocaleDateString("en-IN", {
-                                  day: "numeric",
-                                  month: "short",
-                                  year: "numeric",
-                                })}
-                              </span>
-                            </div>
-
-                            <p
-                              style={{
-                                margin: 0,
-                                lineHeight: 1.7,
-                              }}
-                            >
-                              {item.review}
-                            </p>
-
-                            <p
-                              style={{
-                                fontSize: "12px",
-                                opacity: 0.6,
-                                marginBottom: 0,
-                              }}
-                            >
-                              {item.show_name && item.display_name
-                                ? item.display_name
-                                : "Verified attendee"}
-                            </p>
-                          </article>
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <p style={{ opacity: 0.65 }}>
-                      No reviews yet. Be the first to share your
-                      experience after attending this event!
-                    </p>
-                  )}
-                </>
-              );
-            })()
-          )}
-        </section>
+          </section>
+        ) : waitlist?.data ? (
+          <section className="flex flex-col items-start justify-between gap-4 rounded-3xl border border-warning/35 bg-warning/10 p-7 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="font-display text-2xl font-bold text-ink">
+                You&apos;re on the waitlist
+              </h2>
+              <p className="mt-1 text-sm text-warning/90">
+                We&apos;ll notify you if seats open up. Track your position in My Registrations.
+              </p>
+            </div>
+            <Link
+              href="/my-registrations"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+            >
+              My registrations
+              <ArrowUpRight className="h-4 w-4" />
+            </Link>
+          </section>
+        ) : user ? (
+          <TeamForm
+            eventId={id}
+            email={user.email ?? ""}
+            name={
+              typeof user.user_metadata.full_name === "string"
+                ? user.user_metadata.full_name
+                : ""
+            }
+            maxMembers={
+              waitlistMode
+                ? 20
+                : Math.min(20, Math.max(1, availableSeats))
+            }
+            waitlist={waitlistMode}
+          />
+        ) : (
+          <section className="flex flex-col items-start justify-between gap-4 rounded-3xl border border-line bg-surface p-7 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="font-display text-2xl font-bold text-ink">
+                Sign in to continue
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                Use your EventHub account to register or join the waitlist.
+              </p>
+            </div>
+            <Link
+              href={`/login?next=${encodeURIComponent(`/register?event=${id}`)}`}
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+            >
+              Sign in
+              <ArrowUpRight className="h-4 w-4" />
+            </Link>
+          </section>
+        )}
       </div>
-
-      {registration?.data ? (
-        <section className="eh-panel">
-          <h2>You&apos;re registered!</h2>
-
-          <p>Your passes are ready.</p>
-
-          <Link
-            className="eh-button"
-            href={`/my-registrations?registration=${registration.data.id}`}
-          >
-            View passes
-          </Link>
-        </section>
-      ) : closed ? (
-        <section className="eh-panel">
-          <h2>Registration is closed</h2>
-
-          <p>
-            The registration deadline for this event has passed.
-          </p>
-        </section>
-      ) : waitlist?.data ? (
-        <section className="eh-panel">
-          <h2>You&apos;re on the waitlist</h2>
-
-          <p>
-            We&apos;ll notify you if seats become available. You can
-            check your updates in My Registrations.
-          </p>
-
-          <Link className="eh-button" href="/my-registrations">
-            My registrations
-          </Link>
-        </section>
-      ) : user ? (
-        <TeamForm
-          eventId={id}
-          email={user.email ?? ""}
-          name={
-            typeof user.user_metadata.full_name === "string"
-              ? user.user_metadata.full_name
-              : ""
-          }
-          maxMembers={
-            waitlistMode
-              ? 20
-              : Math.min(20, Math.max(1, availableSeats))
-          }
-          waitlist={waitlistMode}
-        />
-      ) : (
-        <section className="eh-panel">
-          <h2>Sign in to continue</h2>
-
-          <p>
-            Use your EventHub account to register or join the waitlist.
-          </p>
-
-          <Link
-            className="eh-button"
-            href={`/login?next=${encodeURIComponent(
-              `/register?event=${id}`
-            )}`}
-          >
-            Sign in
-          </Link>
-        </section>
-      )}
     </EventShell>
   );
 }

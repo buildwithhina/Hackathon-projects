@@ -1,10 +1,26 @@
-
 import type { User } from "@supabase/supabase-js";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import {
+  Activity,
+  ArrowUpRight,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileBarChart,
+  MessageSquare,
+  Plus,
+  QrCode,
+  Shield,
+  Star,
+  Ticket,
+  Users,
+} from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
 import { requireStaff } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { SectionHeader } from "@/app/components/ui/SectionHeader";
 
 export const dynamic = "force-dynamic";
 
@@ -51,19 +67,13 @@ type ActivityRow = {
 };
 
 async function fetchAllRows<T>(
-  fetchPage: (
-    from: number,
-    to: number
-  ) => PromiseLike<PageResult<T>>
+  fetchPage: (from: number, to: number) => PromiseLike<PageResult<T>>
 ) {
   const pageSize = 500;
   const allRows: T[] = [];
 
   for (let from = 0; ; from += pageSize) {
-    const { data, error } = await fetchPage(
-      from,
-      from + pageSize - 1
-    );
+    const { data, error } = await fetchPage(from, from + pageSize - 1);
 
     if (error) {
       return { data: allRows, error };
@@ -80,7 +90,7 @@ async function fetchAllRows<T>(
   return { data: allRows, error: null };
 }
 
-function StatCard({
+function MetricCard({
   title,
   value,
   description,
@@ -90,11 +100,15 @@ function StatCard({
   description: string;
 }) {
   return (
-    <div className="eh-panel admin-stat-card">
-      <p>{title}</p>
-      <h2>{value}</h2>
-      <small>{description}</small>
-    </div>
+    <article className="rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-line-strong hover:bg-surface-elevated">
+      <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
+        {title}
+      </p>
+      <h3 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-ink">
+        {value}
+      </h3>
+      <p className="mt-1 text-xs text-muted">{description}</p>
+    </article>
   );
 }
 
@@ -195,17 +209,13 @@ export default async function AdminDashboard() {
       const allUsers: User[] = [];
 
       for (let page = 1; ; page += 1) {
-        const { data, error } =
-          await admin.auth.admin.listUsers({
-            page,
-            perPage: 1000,
-          });
+        const { data, error } = await admin.auth.admin.listUsers({
+          page,
+          perPage: 1000,
+        });
 
         if (error) {
-          return {
-            data: { users: allUsers },
-            error,
-          };
+          return { data: { users: allUsers }, error };
         }
 
         allUsers.push(...data.users);
@@ -215,10 +225,7 @@ export default async function AdminDashboard() {
         }
       }
 
-      return {
-        data: { users: allUsers },
-        error: null,
-      };
+      return { data: { users: allUsers }, error: null };
     })(),
 
     admin
@@ -257,14 +264,12 @@ export default async function AdminDashboard() {
   const registrations = registrationDetailsResult.data ?? [];
   const feedback = feedbackResult.data ?? [];
 
-  // Server Component: evaluate the request-time clock once.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
 
   const upcomingEvents = events.filter(
     (event) =>
-      event.published &&
-      new Date(event.starts_at).getTime() > now
+      event.published && new Date(event.starts_at).getTime() > now
   ).length;
 
   const ongoingEvents = events.filter(
@@ -276,22 +281,17 @@ export default async function AdminDashboard() {
 
   const totalRegistrations = registrationsResult.count ?? 0;
 
-  // Overall attendance uses active registrations and active members.
   const activeRegistrations = registrations.filter(
     (registration) => registration.status === "active"
   );
 
-  const activeAttendees = activeRegistrations.flatMap(
-    (registration) =>
-      registration.team_members.filter(
-        (member) => member.status === "active"
-      )
+  const activeAttendees = activeRegistrations.flatMap((registration) =>
+    registration.team_members.filter((member) => member.status === "active")
   );
 
   const activeMembers = activeAttendees.length;
-
-  const checkedInMembers = activeAttendees.filter(
-    (member) => Boolean(member.checked_in_at)
+  const checkedInMembers = activeAttendees.filter((member) =>
+    Boolean(member.checked_in_at)
   ).length;
 
   const attendanceRate =
@@ -301,17 +301,10 @@ export default async function AdminDashboard() {
 
   const waitingCount = waitingResult.count ?? 0;
   const promotedCount = promotedResult.count ?? 0;
-  const cancelledWaitlistCount =
-    cancelledWaitlistResult.count ?? 0;
+  const cancelledWaitlistCount = cancelledWaitlistResult.count ?? 0;
 
-  // Feedback analytics
-  const visibleFeedback = feedback.filter(
-    (item) => item.status === "visible"
-  );
-
-  const hiddenFeedback = feedback.filter(
-    (item) => item.status === "hidden"
-  );
+  const visibleFeedback = feedback.filter((item) => item.status === "visible");
+  const hiddenFeedback = feedback.filter((item) => item.status === "hidden");
 
   const totalFeedbackRating = visibleFeedback.reduce(
     (sum, item) => sum + item.rating,
@@ -332,12 +325,9 @@ export default async function AdminDashboard() {
 
   const ratingDistribution = [5, 4, 3, 2, 1].map((rating) => ({
     rating,
-    count: visibleFeedback.filter(
-      (item) => item.rating === rating
-    ).length,
+    count: visibleFeedback.filter((item) => item.rating === rating).length,
   }));
 
-  // Event-wise analytics
   const eventAnalytics = events.map((event) => {
     const eventRegistrations = registrations.filter(
       (registration) =>
@@ -345,15 +335,12 @@ export default async function AdminDashboard() {
         registration.status === "active"
     );
 
-    const activeEventMembers = eventRegistrations.flatMap(
-      (registration) =>
-        registration.team_members.filter(
-          (member) => member.status === "active"
-        )
+    const activeEventMembers = eventRegistrations.flatMap((registration) =>
+      registration.team_members.filter((member) => member.status === "active")
     );
 
-    const checkedInEventMembers = activeEventMembers.filter(
-      (member) => Boolean(member.checked_in_at)
+    const checkedInEventMembers = activeEventMembers.filter((member) =>
+      Boolean(member.checked_in_at)
     ).length;
 
     const eventReviews = visibleFeedback.filter(
@@ -361,16 +348,12 @@ export default async function AdminDashboard() {
     );
 
     const eventAverageRating = eventReviews.length
-      ? eventReviews.reduce(
-          (sum, item) => sum + item.rating,
-          0
-        ) / eventReviews.length
+      ? eventReviews.reduce((sum, item) => sum + item.rating, 0) /
+        eventReviews.length
       : 0;
 
     const eventAttendance = activeEventMembers.length
-      ? Math.round(
-          (checkedInEventMembers / activeEventMembers.length) * 100
-        )
+      ? Math.round((checkedInEventMembers / activeEventMembers.length) * 100)
       : 0;
 
     return {
@@ -396,7 +379,6 @@ export default async function AdminDashboard() {
     .sort((a, b) => b.averageRating - a.averageRating)
     .slice(0, 4);
 
-  // CSV report
   const csvRows = [
     [
       "Event",
@@ -422,25 +404,19 @@ export default async function AdminDashboard() {
         event.checkedIn,
         `${event.attendance}%`,
         event.reviews,
-        event.reviews
-          ? event.averageRating.toFixed(1)
-          : "No ratings",
+        event.reviews ? event.averageRating.toFixed(1) : "No ratings",
       ]
         .map(csvValue)
         .join(",")
     ),
   ];
 
-  const csvContent = encodeURIComponent(
-    "\uFEFF" + csvRows.join("\r\n")
-  );
+  const csvContent = encodeURIComponent("\uFEFF" + csvRows.join("\r\n"));
 
   const stats = [
     {
       title: "Total Users",
-      value: usersResult.error
-        ? "—"
-        : String(usersResult.data.users.length),
+      value: usersResult.error ? "—" : String(usersResult.data.users.length),
       description: "Registered platform accounts",
     },
     {
@@ -450,9 +426,7 @@ export default async function AdminDashboard() {
     },
     {
       title: "Published Events",
-      value: publishedResult.error
-        ? "—"
-        : String(publishedResult.count ?? 0),
+      value: publishedResult.error ? "—" : String(publishedResult.count ?? 0),
       description: "Visible to students",
     },
     {
@@ -467,649 +441,524 @@ export default async function AdminDashboard() {
     },
     {
       title: "Registrations",
-      value: registrationsResult.error
-        ? "—"
-        : String(totalRegistrations),
+      value: registrationsResult.error ? "—" : String(totalRegistrations),
       description: "Active registrations",
     },
     {
       title: "Checked-in Members",
-      value: registrationDetailsResult.error
-        ? "—"
-        : String(checkedInMembers),
-      description: `${attendanceRate}% attendance against active attendees`,
+      value: registrationDetailsResult.error ? "—" : String(checkedInMembers),
+      description: `${attendanceRate}% of active attendees`,
     },
     {
       title: "Waiting List",
       value: waitingResult.error ? "—" : String(waitingCount),
-      description: "Students waiting for available seats",
+      description: "Students waiting for seats",
     },
     {
       title: "Waitlist Promoted",
       value: promotedResult.error ? "—" : String(promotedCount),
-      description: "Successfully promoted entries",
+      description: "Promoted entries",
     },
     {
       title: "Waitlist Cancelled",
       value: cancelledWaitlistResult.error
         ? "—"
         : String(cancelledWaitlistCount),
-      description: "Cancelled or withdrawn entries",
+      description: "Withdrawn entries",
+    },
+  ];
+
+  const quickActions = [
+    {
+      num: "01",
+      href: "/admin/events",
+      title: "Manage Events",
+      desc: "Create, edit, publish and monitor events",
+      icon: Calendar,
+    },
+    {
+      num: "02",
+      href: "/admin/registrations",
+      title: "Registrations",
+      desc: "Monitor registrations, teams and attendance",
+      icon: Ticket,
+    },
+    {
+      num: "03",
+      href: "/admin/users",
+      title: "User Management",
+      desc: "View users and manage platform roles",
+      icon: Shield,
+    },
+    {
+      num: "04",
+      href: "/admin/waitlist",
+      title: "Waitlist Management",
+      desc: "Monitor queues and promoted registrations",
+      icon: Clock,
+    },
+    {
+      num: "05",
+      href: "/admin/feedback",
+      title: "Feedback & Reviews",
+      desc: "Moderate ratings and student satisfaction",
+      icon: MessageSquare,
+    },
+    {
+      num: "06",
+      href: "/check-in",
+      title: "Venue Check-in",
+      desc: "Scan passes and verify attendance",
+      icon: QrCode,
+    },
+    {
+      num: "07",
+      href: "/dashboard",
+      title: "Explore Events",
+      desc: "Preview the student experience",
+      icon: Users,
+    },
+    {
+      num: "08",
+      href: "/organizer",
+      title: "Create Event",
+      desc: "Launch a new EventHub event",
+      icon: Plus,
+    },
+    {
+      num: "09",
+      href: "/admin/reports",
+      title: "Reports & Export",
+      desc: "Download attendance & feedback datasets",
+      icon: FileBarChart,
     },
   ];
 
   return (
     <EventShell staff={role}>
-      <section className="admin-page-heading">
-        <div>
-          <p className="admin-eyebrow">
-            EVENTHUB / ADMINISTRATION
-          </p>
-          <h1>Admin Dashboard</h1>
-          <p>
-            Monitor your platform, manage events and track
-            registrations, waitlists and attendance from one place.
-          </p>
-        </div>
-      </section>
+      <div className="space-y-12">
+        <SectionHeader
+          eyebrow="EventHub / Administration"
+          title="Admin"
+          accent="Dashboard"
+          description="Monitor platform health, track event performance, and manage registrations, waitlists, and feedback from one command center."
+          action={
+            <a
+              href={`data:text/csv;charset=utf-8,${csvContent}`}
+              download="eventhub-event-analytics.csv"
+              className="inline-flex items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-accent/50 hover:text-accent"
+            >
+              <Download className="h-4 w-4" />
+              Export CSV
+            </a>
+          }
+        />
 
-      {/* Platform overview */}
-      <section className="admin-dashboard-section">
-        <div className="admin-section-heading">
-          <div>
-            <h2>Platform Overview</h2>
-            <p>Your platform statistics at a glance.</p>
+        {/* Platform Overview */}
+        <section className="space-y-5">
+          <h2 className="font-display text-2xl font-bold text-ink">
+            Platform Overview
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {stats.map((stat) => (
+              <MetricCard key={stat.title} {...stat} />
+            ))}
           </div>
-        </div>
+        </section>
 
-        <div className="admin-stats-grid">
-          {stats.map((stat) => (
-            <StatCard key={stat.title} {...stat} />
-          ))}
-        </div>
-      </section>
-
-      {/* Overall attendance */}
-      <section className="eh-panel admin-analytics-panel">
-        <div className="admin-section-heading">
-          <div>
-            <h2>Attendance Overview</h2>
-            <p>
-              Checked-in attendees compared with active attendees.
-            </p>
+        {/* Attendance Overview */}
+        <section className="rounded-3xl border border-line bg-surface p-7 sm:p-8 space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="font-display text-2xl font-bold text-ink">
+                Attendance Overview
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                Checked-in attendees compared with total active attendees.
+              </p>
+            </div>
+            <strong className="font-display text-4xl font-extrabold text-accent">
+              {registrationDetailsResult.error ? "—" : `${attendanceRate}%`}
+            </strong>
           </div>
 
-          <strong className="admin-attendance-percentage">
-            {registrationDetailsResult.error
-              ? "—"
-              : `${attendanceRate}%`}
-          </strong>
-        </div>
-
-        <div
-          className="admin-attendance-track"
-          role="progressbar"
-          aria-valuenow={attendanceRate}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="Attendance rate"
-        >
           <div
-            className="admin-attendance-fill"
-            style={{
-              width: `${
-                registrationDetailsResult.error
-                  ? 0
-                  : attendanceRate
-              }%`,
-            }}
-          />
-        </div>
-
-        <div className="admin-attendance-legend">
-          <span>
-            <i className="admin-legend-dot checked" />
-            Checked-in:{" "}
-            {registrationDetailsResult.error
-              ? "—"
-              : checkedInMembers}
-          </span>
-
-          <span>
-            <i className="admin-legend-dot registered" />
-            Active attendees:{" "}
-            {registrationDetailsResult.error
-              ? "—"
-              : activeMembers}
-          </span>
-        </div>
-      </section>
-
-      {/* Event-wise performance */}
-      <section className="admin-dashboard-section">
-        <div className="admin-section-heading">
-          <div>
-            <h2>Event-wise Performance</h2>
-            <p>
-              Compare registrations, attendance and student feedback
-              across your events.
-            </p>
+            role="progressbar"
+            aria-valuenow={attendanceRate}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Attendance rate"
+            className="h-3 overflow-hidden rounded-full bg-bg"
+          >
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-accent to-emerald-400 transition-all duration-700"
+              style={{
+                width: `${registrationDetailsResult.error ? 0 : attendanceRate}%`,
+              }}
+            />
           </div>
 
-          <a
-            href={`data:text/csv;charset=utf-8,${csvContent}`}
-            download="eventhub-event-analytics.csv"
-            className="eh-button eh-button-secondary"
-          >
-            Download CSV ↓
-          </a>
-        </div>
+          <div className="flex flex-wrap gap-6 text-xs text-muted">
+            <span className="inline-flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-accent" />
+              Checked-in:{" "}
+              <strong className="text-ink">
+                {registrationDetailsResult.error ? "—" : checkedInMembers}
+              </strong>
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <Users className="h-4 w-4 text-emerald-700" />
+              Active attendees:{" "}
+              <strong className="text-ink">
+                {registrationDetailsResult.error ? "—" : activeMembers}
+              </strong>
+            </span>
+          </div>
+        </section>
 
-        {eventResult.error || registrationDetailsResult.error ? (
-          <div className="eh-panel">
-            <p>
+        {/* Event-wise Performance */}
+        <section className="rounded-3xl border border-line bg-surface p-6 sm:p-8 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="font-display text-2xl font-bold text-ink">
+                Event-wise Performance
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                Compare registrations, attendance, and ratings across events.
+              </p>
+            </div>
+          </div>
+
+          {eventResult.error || registrationDetailsResult.error ? (
+            <p className="text-sm text-danger">
               Event performance data is currently unavailable.
             </p>
-          </div>
-        ) : eventAnalytics.length === 0 ? (
-          <div className="eh-panel">
-            <p>No events available for analytics yet.</p>
-          </div>
-        ) : (
-          <div className="eh-panel" style={{ overflowX: "auto" }}>
-            <table
-              style={{
-                width: "100%",
-                borderCollapse: "collapse",
-                minWidth: "760px",
-              }}
-            >
-              <thead>
-                <tr style={{ textAlign: "left" }}>
-                  {[
-                    "Event",
-                    "Registrations",
-                    "Attendance",
-                    "Reviews",
-                    "Avg. Rating",
-                    "Status",
-                  ].map((heading) => (
-                    <th
-                      key={heading}
-                      style={{
-                        padding: "14px 12px",
-                        borderBottom:
-                          "1px solid rgba(255,255,255,0.12)",
-                      }}
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-
-              <tbody>
-                {eventAnalytics.map((event) => (
-                  <tr key={event.id}>
-                    <td style={{ padding: "14px 12px" }}>
-                      <strong>{event.title}</strong>
-                      <small
-                        className="eh-muted"
-                        style={{
-                          display: "block",
-                          marginTop: "5px",
-                        }}
-                      >
-                        {formatDate(event.starts_at)}
-                      </small>
-                    </td>
-
-                    <td style={{ padding: "14px 12px" }}>
-                      {event.registrations}
-                    </td>
-
-                    <td
-                      style={{
-                        padding: "14px 12px",
-                        minWidth: "150px",
-                      }}
-                    >
-                      <strong>{event.attendance}%</strong>
-                      <small
-                        className="eh-muted"
-                        style={{
-                          display: "block",
-                          marginTop: "4px",
-                        }}
-                      >
-                        {event.checkedIn}/{event.activeMembers} members
-                      </small>
-
-                      <div
-                        style={{
-                          height: "6px",
-                          marginTop: "7px",
-                          borderRadius: "20px",
-                          background: "rgba(255,255,255,0.08)",
-                          overflow: "hidden",
-                        }}
-                      >
-                        <div
-                          style={{
-                            height: "100%",
-                            width: `${event.attendance}%`,
-                            background:
-                              "linear-gradient(90deg, #8b5cf6, #38bdf8)",
-                            borderRadius: "20px",
-                          }}
-                        />
-                      </div>
-                    </td>
-
-                    <td style={{ padding: "14px 12px" }}>
-                      {event.reviews}
-                    </td>
-
-                    <td style={{ padding: "14px 12px" }}>
-                      {event.reviews
-                        ? `★ ${event.averageRating.toFixed(1)}`
-                        : "—"}
-                    </td>
-
-                    <td style={{ padding: "14px 12px" }}>
-                      {event.published ? "Published" : "Unpublished"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* Popular events */}
-      <section className="admin-dashboard-section">
-        <div className="admin-section-heading">
-          <div>
-            <h2>Most Popular Events</h2>
-            <p>Events ranked by active registrations.</p>
-          </div>
-        </div>
-
-        <div className="eh-panel">
-          {registrationDetailsResult.error ? (
-            <p>Event registration data is unavailable.</p>
-          ) : popularEvents.length === 0 ? (
-            <p>No event data available yet.</p>
+          ) : eventAnalytics.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-line-strong p-8 text-center text-sm text-muted">
+              No events available for analytics yet.
+            </p>
           ) : (
-            popularEvents.map((event, index) => (
-              <div
-                key={event.id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "16px",
-                  padding: "13px 0",
-                  borderBottom:
-                    index === popularEvents.length - 1
-                      ? "none"
-                      : "1px solid rgba(255,255,255,0.08)",
-                }}
-              >
-                <div>
-                  <strong>
-                    {index + 1}. {event.title}
-                  </strong>
-                  <p
-                    className="eh-muted"
-                    style={{ marginTop: "5px" }}
-                  >
-                    {event.registrations} active registrations
-                  </p>
-                </div>
-
-                <strong>{event.registrations}</strong>
-              </div>
-            ))
-          )}
-        </div>
-      </section>
-
-      {/* Feedback analytics */}
-      <section className="admin-dashboard-section">
-        <div className="admin-section-heading">
-          <div>
-            <h2>Feedback & Student Satisfaction</h2>
-            <p>
-              Understand how students rate their event experiences.
-            </p>
-          </div>
-
-          <Link
-            href="/admin/feedback"
-            className="eh-button eh-button-secondary"
-          >
-            Manage Reviews →
-          </Link>
-        </div>
-
-        {feedbackResult.error ? (
-          <div className="eh-panel">
-            <p>
-              Feedback analytics are currently unavailable.
-            </p>
-          </div>
-        ) : (
-          <>
-            <div className="admin-stats-grid">
-              <StatCard
-                title="Total Reviews"
-                value={String(feedback.length)}
-                description="All submitted student reviews"
-              />
-
-              <StatCard
-                title="Average Rating"
-                value={`${averageFeedbackRating} / 5`}
-                description="Average of visible reviews"
-              />
-
-              <StatCard
-                title="Visible Reviews"
-                value={String(visibleFeedback.length)}
-                description="Currently displayed publicly"
-              />
-
-              <StatCard
-                title="Hidden Reviews"
-                value={String(hiddenFeedback.length)}
-                description="Hidden by admin moderation"
-              />
-
-              <StatCard
-                title="5-Star Reviews"
-                value={`${fiveStarPercentage}%`}
-                description={`${fiveStarCount} five-star reviews`}
-              />
-            </div>
-
-            <div
-              className="eh-grid"
-              style={{ marginTop: "20px" }}
-            >
-              <section className="eh-panel">
-                <h3>Rating Distribution</h3>
-                <p className="eh-muted">
-                  Breakdown of visible student ratings.
-                </p>
-
-                {ratingDistribution.map((item) => {
-                  const percentage = visibleFeedback.length
-                    ? Math.round(
-                        (item.count / visibleFeedback.length) * 100
-                      )
-                    : 0;
-
-                  return (
-                    <div
-                      key={item.rating}
-                      style={{ marginTop: "14px" }}
+            <div className="overflow-x-auto rounded-2xl border border-line">
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="border-b border-line bg-bg/70 font-mono text-[11px] uppercase tracking-wider text-muted">
+                  <tr>
+                    <th className="px-5 py-3.5">Event</th>
+                    <th className="px-5 py-3.5">Registrations</th>
+                    <th className="px-5 py-3.5">Attendance</th>
+                    <th className="px-5 py-3.5">Reviews</th>
+                    <th className="px-5 py-3.5">Avg. Rating</th>
+                    <th className="px-5 py-3.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {eventAnalytics.map((event) => (
+                    <tr
+                      key={event.id}
+                      className="transition-colors hover:bg-surface-elevated/60"
                     >
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          gap: "12px",
-                          marginBottom: "6px",
-                        }}
-                      >
-                        <strong>{item.rating} ★</strong>
-                        <span className="eh-muted">
-                          {item.count} ({percentage}%)
+                      <td className="px-5 py-4">
+                        <strong className="block font-medium text-ink">
+                          {event.title}
+                        </strong>
+                        <span className="text-xs text-muted">
+                          {formatDate(event.starts_at)}
                         </span>
-                      </div>
-
-                      <div
-                        style={{
-                          height: "8px",
-                          borderRadius: "20px",
-                          background: "rgba(255,255,255,0.08)",
-                          overflow: "hidden",
-                        }}
-                      >
-                        <div
-                          style={{
-                            height: "100%",
-                            width: `${percentage}%`,
-                            borderRadius: "20px",
-                            background:
-                              "linear-gradient(90deg, #8b5cf6, #38bdf8)",
-                          }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </section>
-
-              <section className="eh-panel">
-                <h3>Top Rated Events</h3>
-                <p className="eh-muted">
-                  Events ranked by average visible rating.
-                </p>
-
-                {!topRatedEvents.length ? (
-                  <p style={{ marginTop: "18px" }}>
-                    No event ratings available yet.
-                  </p>
-                ) : (
-                  <div style={{ marginTop: "14px" }}>
-                    {topRatedEvents.map((item, index) => (
-                      <div
-                        key={item.id}
-                        style={{
-                          padding: "12px 0",
-                          borderBottom:
-                            index === topRatedEvents.length - 1
-                              ? "none"
-                              : "1px solid rgba(255,255,255,0.08)",
-                        }}
-                      >
-                        <strong>{item.title}</strong>
-                        <p
-                          style={{
-                            color: "#f5c45e",
-                            margin: "5px 0",
-                          }}
+                      </td>
+                      <td className="px-5 py-4 font-semibold text-ink">
+                        {event.registrations}
+                      </td>
+                      <td className="min-w-[160px] px-5 py-4">
+                        <div className="flex items-center justify-between text-xs">
+                          <strong className="text-ink">
+                            {event.attendance}%
+                          </strong>
+                          <span className="text-muted">
+                            {event.checkedIn}/{event.activeMembers}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-bg">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-accent to-emerald-400"
+                            style={{ width: `${event.attendance}%` }}
+                          />
+                        </div>
+                      </td>
+                      <td className="px-5 py-4 text-muted">{event.reviews}</td>
+                      <td className="px-5 py-4">
+                        {event.reviews ? (
+                          <span className="inline-flex items-center gap-1 font-semibold text-warning">
+                            <Star className="h-3.5 w-3.5 fill-warning" />
+                            {event.averageRating.toFixed(1)}
+                          </span>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-4">
+                        <span
+                          className={`inline-flex rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${
+                            event.published
+                              ? "border-emerald-600/25 bg-emerald-50 text-emerald-700"
+                              : "border-line-strong bg-bg text-muted"
+                          }`}
                         >
-                          ★ {item.averageRating.toFixed(1)} / 5
-                        </p>
-                        <small className="eh-muted">
-                          {item.reviews} visible reviews
-                        </small>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
+                          {event.published ? "Published" : "Draft"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </>
-        )}
-      </section>
+          )}
+        </section>
 
-      {/* Quick actions */}
-      <section className="eh-panel admin-quick-actions">
-        <div className="admin-section-heading">
-          <div>
-            <h2>Quick Actions</h2>
-            <p>Manage the major activities of your club.</p>
+        {/* Popular Events & Feedback Analytics */}
+        <section className="grid gap-6 lg:grid-cols-2">
+          <div className="rounded-3xl border border-line bg-surface p-6 sm:p-8 space-y-5">
+            <div>
+              <h2 className="font-display text-2xl font-bold text-ink">
+                Most Popular Events
+              </h2>
+              <p className="mt-1 text-xs text-muted">
+                Ranked by active registrations.
+              </p>
+            </div>
+            {registrationDetailsResult.error ? (
+              <p className="text-sm text-danger">Data unavailable.</p>
+            ) : popularEvents.length === 0 ? (
+              <p className="text-sm text-muted">No event data yet.</p>
+            ) : (
+              <div className="divide-y divide-line">
+                {popularEvents.map((event, index) => (
+                  <div
+                    key={event.id}
+                    className="flex items-center justify-between gap-4 py-3.5"
+                  >
+                    <div className="min-w-0">
+                      <strong className="block truncate text-sm text-ink">
+                        <span className="mr-2 font-mono text-accent">
+                          0{index + 1}
+                        </span>
+                        {event.title}
+                      </strong>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {event.registrations} active registrations
+                      </p>
+                    </div>
+                    <span className="rounded-lg border border-line-strong bg-bg px-3 py-1 font-mono text-xs font-bold text-accent">
+                      {event.registrations}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
 
-        <div className="admin-action-grid">
-          <Link href="/admin/events" className="admin-action-card">
-            <span>01</span>
-            <strong>Manage Events</strong>
-            <small>
-              Create, edit, publish and monitor events
-            </small>
-            <b>Open Management →</b>
-          </Link>
+          <div className="rounded-3xl border border-line bg-surface p-6 sm:p-8 space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="font-display text-2xl font-bold text-ink">
+                  Student Satisfaction
+                </h2>
+                <p className="mt-1 text-xs text-muted">
+                  Average {averageFeedbackRating}/5 · {fiveStarPercentage}% five-star
+                </p>
+              </div>
+              <Link
+                href="/admin/feedback"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+              >
+                Manage
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
 
-          <Link
-            href="/admin/registrations"
-            className="admin-action-card"
-          >
-            <span>02</span>
-            <strong>Registration Management</strong>
-            <small>
-              Monitor registrations, teams and attendance
-            </small>
-            <b>View Registrations →</b>
-          </Link>
-
-          <Link href="/admin/users" className="admin-action-card">
-            <span>03</span>
-            <strong>User Management</strong>
-            <small>
-              View users and manage platform roles
-            </small>
-            <b>Manage Users →</b>
-          </Link>
-
-          <Link
-            href="/admin/waitlist"
-            className="admin-action-card"
-          >
-            <span>04</span>
-            <strong>Waitlist Management</strong>
-            <small>
-              Monitor waiting entries and promoted registrations
-            </small>
-            <b>Manage Waitlist →</b>
-          </Link>
-
-          <Link
-            href="/admin/feedback"
-            className="admin-action-card"
-          >
-            <span>05</span>
-            <strong>Feedback & Reviews</strong>
-            <small>
-              Monitor ratings, student reviews and satisfaction
-            </small>
-            <b>Manage Feedback →</b>
-          </Link>
-
-          <Link href="/check-in" className="admin-action-card">
-            <span>06</span>
-            <strong>Venue Check-in</strong>
-            <small>
-              Verify attendee passes and attendance
-            </small>
-            <b>Open Check-in →</b>
-          </Link>
-
-          <Link href="/dashboard" className="admin-action-card">
-            <span>07</span>
-            <strong>Explore Events</strong>
-            <small>
-              View the student event experience
-            </small>
-            <b>View Events →</b>
-          </Link>
-
-          <Link href="/organizer" className="admin-action-card">
-            <span>08</span>
-            <strong>Create Event</strong>
-            <small>
-              Add a new event to EventHub
-            </small>
-            <b>Create Now →</b>
-          </Link>
-
-          <Link
-            href="/admin/reports"
-            className="admin-action-card"
-          >
-            <span>09</span>
-            <strong>Reports & Data Export</strong>
-            <small>
-              View registration, participant, attendance and feedback reports
-            </small>
-            <b>View Reports →</b>
-          </Link>
-        </div>
-      </section>
-
-      {/* Recent activity */}
-      <section className="eh-panel admin-activity-panel">
-        <div className="admin-section-heading">
-          <div>
-            <h2>Recent Activity</h2>
-            <p>Latest recorded administrative actions.</p>
-          </div>
-        </div>
-
-        {activityResult.error ? (
-          <p className="admin-muted">
-            Activity history is currently unavailable.
-          </p>
-        ) : !activityResult.data?.length ? (
-          <p className="admin-muted">
-            No recent activity has been recorded yet.
-          </p>
-        ) : (
-          <div className="admin-activity-list">
-            {(
-              activityResult.data as unknown as ActivityRow[]
-            ).map((item) => {
-              const details =
-                item.details &&
-                typeof item.details === "object" &&
-                !Array.isArray(item.details)
-                  ? (item.details as Record<string, unknown>)
-                  : {};
-
-              const eventTitle =
-                typeof details.event_title === "string"
-                  ? details.event_title
-                  : null;
-
-              return (
-                <div
-                  className="admin-activity-item"
-                  key={item.id}
-                >
-                  <div className="admin-activity-dot" />
-
-                  <div className="admin-activity-description">
-                    <strong>
-                      {readableAction(item.action)}
-                    </strong>
-                    <p>
-                      {eventTitle ? `${eventTitle} · ` : ""}
-                      {item.actor_email || "System"}
+            {feedbackResult.error ? (
+              <p className="text-sm text-danger">
+                Feedback analytics unavailable.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-3 gap-3 text-center">
+                  <div className="rounded-xl border border-line bg-bg/50 p-3">
+                    <p className="font-mono text-[10px] uppercase text-muted">
+                      Total
+                    </p>
+                    <p className="mt-1 font-display text-xl font-bold text-ink">
+                      {feedback.length}
                     </p>
                   </div>
-
-                  <time>
-                    {new Date(item.created_at).toLocaleString(
-                      "en-IN",
-                      {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: "Asia/Kolkata",
-                      }
-                    )}
-                  </time>
+                  <div className="rounded-xl border border-line bg-bg/50 p-3">
+                    <p className="font-mono text-[10px] uppercase text-muted">
+                      Visible
+                    </p>
+                    <p className="mt-1 font-display text-xl font-bold text-emerald-700">
+                      {visibleFeedback.length}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-bg/50 p-3">
+                    <p className="font-mono text-[10px] uppercase text-muted">
+                      Hidden
+                    </p>
+                    <p className="mt-1 font-display text-xl font-bold text-warning">
+                      {hiddenFeedback.length}
+                    </p>
+                  </div>
                 </div>
+
+                <div className="space-y-2.5">
+                  {ratingDistribution.map((item) => {
+                    const pct = visibleFeedback.length
+                      ? Math.round((item.count / visibleFeedback.length) * 100)
+                      : 0;
+                    return (
+                      <div key={item.rating} className="space-y-1">
+                        <div className="flex justify-between text-xs">
+                          <span className="font-mono text-ink">
+                            {item.rating} ★
+                          </span>
+                          <span className="text-muted">
+                            {item.count} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-bg">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-warning to-accent"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {topRatedEvents.length > 0 && (
+                  <div className="border-t border-line pt-4">
+                    <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted">
+                      Top rated
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {topRatedEvents.map((item) => (
+                        <span
+                          key={item.id}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-bg px-3 py-1 text-xs text-ink"
+                        >
+                          {item.title}
+                          <strong className="text-warning">
+                            ★ {item.averageRating.toFixed(1)}
+                          </strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Quick Actions */}
+        <section className="space-y-5">
+          <h2 className="font-display text-2xl font-bold text-ink">
+            Quick Actions
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {quickActions.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.num}
+                  href={item.href}
+                  className="group flex flex-col justify-between rounded-2xl border border-line bg-surface p-6 transition-all duration-200 hover:-translate-y-1 hover:border-accent/45 hover:bg-surface-elevated"
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-accent/25 bg-accent/10 text-accent">
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <span className="font-mono text-xs text-muted">
+                        {item.num}
+                      </span>
+                    </div>
+                    <h3 className="mt-4 font-display text-lg font-bold text-ink group-hover:text-accent transition-colors">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 text-xs text-muted">{item.desc}</p>
+                  </div>
+                  <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                    Open
+                    <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </span>
+                </Link>
               );
             })}
           </div>
-        )}
-      </section>
+        </section>
+
+        {/* Recent Activity */}
+        <section className="rounded-3xl border border-line bg-surface p-6 sm:p-8 space-y-5">
+          <div className="flex items-center gap-2.5">
+            <Activity className="h-5 w-5 text-accent" />
+            <h2 className="font-display text-2xl font-bold text-ink">
+              Recent Activity
+            </h2>
+          </div>
+
+          {activityResult.error ? (
+            <p className="text-sm text-muted">
+              Activity history is currently unavailable.
+            </p>
+          ) : !activityResult.data?.length ? (
+            <p className="text-sm text-muted">
+              No recent activity has been recorded yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-line">
+              {(activityResult.data as unknown as ActivityRow[]).map((item) => {
+                const details =
+                  item.details &&
+                  typeof item.details === "object" &&
+                  !Array.isArray(item.details)
+                    ? (item.details as Record<string, unknown>)
+                    : {};
+
+                const eventTitle =
+                  typeof details.event_title === "string"
+                    ? details.event_title
+                    : null;
+
+                return (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-4 py-3.5"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-accent" />
+                      <div>
+                        <strong className="block text-sm text-ink">
+                          {readableAction(item.action)}
+                        </strong>
+                        <p className="text-xs text-muted">
+                          {eventTitle ? `${eventTitle} · ` : ""}
+                          {item.actor_email || "System"}
+                        </p>
+                      </div>
+                    </div>
+                    <time className="font-mono text-[11px] text-muted">
+                      {new Date(item.created_at).toLocaleString("en-IN", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                        timeZone: "Asia/Kolkata",
+                      })}
+                    </time>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
     </EventShell>
   );
 }

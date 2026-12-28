@@ -1,7 +1,7 @@
-
 "use client";
 
 import { useState } from "react";
+import { Check, Copy } from "lucide-react";
 
 export function CopyCertificateCode({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
@@ -12,7 +12,6 @@ export function CopyCertificateCode({ code }: { code: string }) {
       await navigator.clipboard.writeText(code);
       setCopied(true);
       setError("");
-
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
@@ -21,16 +20,30 @@ export function CopyCertificateCode({ code }: { code: string }) {
   }
 
   return (
-    <div className="eh-certificate-copy">
+    <div>
       <button
         type="button"
-        className="eh-button secondary"
         onClick={copyCode}
+        className="inline-flex items-center gap-2 rounded-xl border border-line-strong bg-surface-elevated px-4 py-3 text-sm font-semibold text-ink transition-colors hover:border-accent/50 hover:text-accent"
       >
-        {copied ? "Copied!" : "Copy Certificate ID"}
+        {copied ? (
+          <>
+            <Check className="h-4 w-4 text-emerald-700" />
+            Copied!
+          </>
+        ) : (
+          <>
+            <Copy className="h-4 w-4" />
+            Copy Certificate ID
+          </>
+        )}
       </button>
 
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-2 text-xs text-danger">
+          {error}
+        </p>
+      )}
 
       <span className="sr-only" aria-live="polite">
         {copied ? "Certificate ID copied" : ""}

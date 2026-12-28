@@ -1,6 +1,14 @@
-
 import Link from "next/link";
 import { Suspense } from "react";
+import {
+  ArrowUpRight,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  Ticket,
+  Users,
+} from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
 import { eventDate, requireStudent } from "@/lib/events";
 import { Pass } from "@/app/my-registrations/Pass";
@@ -9,6 +17,7 @@ import {
   withdrawFromWaitlist,
 } from "@/app/my-registrations/actions";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { SectionHeader } from "@/app/components/ui/SectionHeader";
 
 export default function MyRegistrations({
   searchParams,
@@ -17,7 +26,10 @@ export default function MyRegistrations({
     <Suspense
       fallback={
         <EventShell>
-          <p>Loading registrations...</p>
+          <div className="space-y-6 animate-pulse">
+            <div className="h-24 rounded-2xl border border-line bg-surface" />
+            <div className="h-56 rounded-2xl border border-line bg-surface" />
+          </div>
         </EventShell>
       }
     >
@@ -91,263 +103,373 @@ async function Registrations({
 
   return (
     <EventShell signedIn>
-      <div className="eh-page-heading">
-        <p className="eh-category">EVENTHUB / YOUR ACTIVITY</p>
-        <h1>My registrations</h1>
-        <p>View your event passes, track waitlists and manage registrations.</p>
-      </div>
-
-      {params.cancelled === "1" && (
-        <p className="eh-notice" role="status">
-          Your registration has been cancelled successfully.
-        </p>
-      )}
-
-      {params.waitlisted === "1" && (
-        <p className="eh-notice" role="status">
-          You have successfully joined the waitlist.
-        </p>
-      )}
-
-      {params.waitlistCancelled === "1" && (
-        <p className="eh-notice" role="status">
-          You have successfully withdrawn from the waitlist.
-        </p>
-      )}
-
-      {messages[errorCode] && (
-        <p className="eh-notice" role="alert">
-          {messages[errorCode]}
-        </p>
-      )}
-
-      {waitlistMessages[waitlistErrorCode] && (
-        <p className="eh-notice" role="alert">
-          {waitlistMessages[waitlistErrorCode]}
-        </p>
-      )}
-
-      <section className="eh-section">
-        <div className="eh-section-heading">
-          <div>
-            <p className="eh-category">QUEUE TRACKER</p>
-            <h2>My waitlists</h2>
-          </div>
-        </div>
-
-        {waitlistError || queueError ? (
-          <p className="eh-notice" role="alert">
-            Waitlist entries couldn&apos;t be loaded. Please refresh to try again.
-          </p>
-        ) : !waitlistEntries?.length ? (
-          <section className="eh-panel">
-            <h3>You haven&apos;t joined any waitlists</h3>
-            <p>
-              If an event is full, you can join its waitlist from the event
-              registration page.
-            </p>
-          </section>
-        ) : (
-          <div className="eh-grid">
-            {waitlistEntries.map((entry) => {
-              const event = entry.events as unknown as {
-                title: string;
-                starts_at: string;
-                venue: string;
-              } | null;
-
-              const members = Array.isArray(entry.members)
-                ? (entry.members as Array<{
-                    name?: string;
-                    email?: string;
-                  }>)
-                : [];
-
-              const waiting = entry.status === "waiting";
-              const earlierEntries = waitingQueue.filter(
-                (queued) =>
-                  queued.event_id === entry.event_id &&
-                  (queued.created_at < entry.created_at ||
-                    (queued.created_at === entry.created_at &&
-                      queued.id < entry.id))
-              );
-
-              const position = waiting ? earlierEntries.length + 1 : null;
-
-              return (
-                <section className="eh-panel" key={entry.id}>
-                  <p className="eh-category">{entry.team_name}</p>
-                  <h3>{event?.title ?? "Event waitlist"}</h3>
-
-                  {event && (
-                    <p>
-                      {eventDate(event.starts_at)} · {event.venue}
-                    </p>
-                  )}
-
-                  <p>
-                    Status:{" "}
-                    <strong>
-                      {entry.status === "waiting"
-                        ? "Waiting"
-                        : entry.status === "promoted"
-                          ? "Promoted"
-                          : "Withdrawn"}
-                    </strong>
-                  </p>
-
-                  {waiting && (
-                    <div className="eh-notice" role="status">
-                      <strong>Queue position: #{position}</strong>
-                      <p>
-                        {earlierEntries.length === 0
-                          ? "You are currently first in this event's waitlist."
-                          : `${earlierEntries.length} waitlist ${earlierEntries.length === 1 ? "entry is" : "entries are"} ahead of you.`}
-                      </p>
-                    </div>
-                  )}
-
-                  {entry.status === "promoted" && (
-                    <p className="eh-notice" role="status">
-                      Your waitlist entry has been promoted. Check your
-                      registration passes below.
-                    </p>
-                  )}
-
-                  {members.length > 0 && (
-                    <div>
-                      <p className="eh-muted">Attendees</p>
-                      {members.map((member, index) => (
-                        <p key={`${entry.id}-${index}`}>
-                          {member.name ?? "Attendee"}
-                          {member.email ? ` · ${member.email}` : ""}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-
-                  <p className="eh-muted">
-                    Joined:{" "}
-                    {new Date(entry.created_at).toLocaleString("en-IN")}
-                  </p>
-
-                  {waiting && (
-                    <form
-                      action={withdrawFromWaitlist.bind(null, entry.id)}
-                    >
-                      <button
-                        className="eh-button eh-button-secondary"
-                        type="submit"
-                      >
-                        Withdraw from waitlist
-                      </button>
-                    </form>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section className="eh-section">
-        <div className="eh-section-heading">
-          <div>
-            <p className="eh-category">YOUR EVENT PASSES</p>
-            <h2>Registrations</h2>
-          </div>
-          <Link className="eh-button eh-button-secondary" href="/dashboard">
-            Explore events
-          </Link>
-        </div>
-
-        {error ? (
-          <p className="eh-notice" role="alert">
-            Registrations couldn&apos;t load. Refresh to try again.
-          </p>
-        ) : !data?.length ? (
-          <section className="eh-panel">
-            <h3>No registrations yet</h3>
-            <p>Explore events and register to get your passes.</p>
-            <Link className="eh-button" href="/dashboard">
+      <div className="space-y-12">
+        <SectionHeader
+          eyebrow="EventHub / Your Activity"
+          title="My"
+          accent="registrations"
+          description="Access your QR entry passes, monitor waitlist positions, and manage active registrations."
+          action={
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-accent/50 hover:text-accent"
+            >
               Explore events
+              <ArrowUpRight className="h-4 w-4" />
             </Link>
-          </section>
-        ) : (
-          [...data]
-            .sort(
-              (a, b) =>
-                Number(b.id === selected) - Number(a.id === selected)
-            )
-            .map((registration) => {
-              const event = registration.events as unknown as {
-                title: string;
-                starts_at: string;
-                venue: string;
-              } | null;
+          }
+        />
 
-              const members = registration.team_members ?? [];
-              const active = registration.status === "active";
-              const checkedIn = members.some((member) =>
-                Boolean(member.checked_in_at)
-              );
-
-              return (
-                <section
-                  className="eh-panel eh-registration"
-                  key={registration.id}
-                >
-                  <p className="eh-category">{registration.team_name}</p>
-                  <h3>{event?.title ?? "Event registration"}</h3>
-
-                  {event && (
-                    <p>
-                      {eventDate(event.starts_at)} · {event.venue}
-                    </p>
-                  )}
-
-                  <p>
-                    Status:{" "}
-                    <strong>{active ? "Active" : "Cancelled"}</strong>
-                  </p>
-
-                  {active && (
-                    <div className="eh-grid">
-                      {members.map((member) => (
-                        <Pass
-                          key={member.id}
-                          token={member.pass_token}
-                          name={member.name}
-                          checkedIn={Boolean(member.checked_in_at)}
-                        />
-                      ))}
-                    </div>
-                  )}
-
-                  {active && !checkedIn && (
-                    <form
-                      action={cancelRegistration.bind(null, registration.id)}
-                    >
-                      <button
-                        className="eh-button eh-button-secondary"
-                        type="submit"
-                      >
-                        Cancel registration
-                      </button>
-                    </form>
-                  )}
-
-                  {active && checkedIn && (
-                    <p className="eh-muted">
-                      This registration cannot be cancelled because an
-                      attendee has already checked in.
-                    </p>
-                  )}
-                </section>
-              );
-            })
+        {/* Status Banners */}
+        {params.cancelled === "1" && (
+          <div
+            role="status"
+            className="flex items-center gap-2.5 rounded-2xl border border-emerald-600/25 bg-emerald-50 px-5 py-4 text-sm text-emerald-800"
+          >
+            <CheckCircle2 className="h-4.5 w-4.5 shrink-0" />
+            Your registration has been cancelled successfully.
+          </div>
         )}
-      </section>
+
+        {params.waitlisted === "1" && (
+          <div
+            role="status"
+            className="flex items-center gap-2.5 rounded-2xl border border-accent/35 bg-accent/10 px-5 py-4 text-sm text-accent"
+          >
+            <CheckCircle2 className="h-4.5 w-4.5 shrink-0" />
+            You have successfully joined the waitlist.
+          </div>
+        )}
+
+        {params.waitlistCancelled === "1" && (
+          <div
+            role="status"
+            className="flex items-center gap-2.5 rounded-2xl border border-line-strong bg-surface-elevated px-5 py-4 text-sm text-ink"
+          >
+            You have successfully withdrawn from the waitlist.
+          </div>
+        )}
+
+        {messages[errorCode] && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-danger/35 bg-danger/10 px-5 py-4 text-sm text-danger"
+          >
+            {messages[errorCode]}
+          </div>
+        )}
+
+        {waitlistMessages[waitlistErrorCode] && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-danger/35 bg-danger/10 px-5 py-4 text-sm text-danger"
+          >
+            {waitlistMessages[waitlistErrorCode]}
+          </div>
+        )}
+
+        {/* WAITLISTS */}
+        <section className="space-y-5">
+          <div className="flex items-center gap-2.5">
+            <Clock className="h-5 w-5 text-warning" />
+            <h2 className="font-display text-2xl font-bold text-ink">
+              My waitlists
+            </h2>
+          </div>
+
+          {waitlistError || queueError ? (
+            <div
+              role="alert"
+              className="rounded-2xl border border-danger/35 bg-danger/10 p-5 text-sm text-danger"
+            >
+              Waitlist entries couldn&apos;t be loaded. Please refresh to try again.
+            </div>
+          ) : !waitlistEntries?.length ? (
+            <div className="rounded-2xl border border-dashed border-line-strong bg-surface/50 p-8 text-center">
+              <h3 className="font-display text-lg font-bold text-ink">
+                No active waitlists
+              </h3>
+              <p className="mt-1.5 text-sm text-muted">
+                When an event is at capacity, you can join its waitlist from the registration page.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-5 md:grid-cols-2">
+              {waitlistEntries.map((entry) => {
+                const event = entry.events as unknown as {
+                  title: string;
+                  starts_at: string;
+                  venue: string;
+                } | null;
+
+                const members = Array.isArray(entry.members)
+                  ? (entry.members as Array<{
+                      name?: string;
+                      email?: string;
+                    }>)
+                  : [];
+
+                const waiting = entry.status === "waiting";
+                const earlierEntries = waitingQueue.filter(
+                  (queued) =>
+                    queued.event_id === entry.event_id &&
+                    (queued.created_at < entry.created_at ||
+                      (queued.created_at === entry.created_at &&
+                        queued.id < entry.id))
+                );
+
+                const position = waiting ? earlierEntries.length + 1 : null;
+
+                return (
+                  <article
+                    key={entry.id}
+                    className="rounded-2xl border border-line bg-surface p-6 space-y-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-accent">
+                          {entry.team_name}
+                        </span>
+                        <h3 className="mt-1 font-display text-xl font-bold text-ink">
+                          {event?.title ?? "Event waitlist"}
+                        </h3>
+                      </div>
+                      <span
+                        className={`rounded-full border px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider ${
+                          waiting
+                            ? "border-warning/35 bg-warning/10 text-warning"
+                            : entry.status === "promoted"
+                              ? "border-emerald-600/25 bg-emerald-50 text-emerald-700"
+                              : "border-line-strong bg-surface-elevated text-muted"
+                        }`}
+                      >
+                        {entry.status === "waiting"
+                          ? "Waiting"
+                          : entry.status === "promoted"
+                            ? "Promoted"
+                            : "Withdrawn"}
+                      </span>
+                    </div>
+
+                    {event && (
+                      <div className="space-y-1.5 text-xs text-muted">
+                        <div className="flex items-center gap-2">
+                          <Calendar className="h-3.5 w-3.5 text-accent/80" />
+                          <span>{eventDate(event.starts_at)}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <MapPin className="h-3.5 w-3.5 text-accent/80" />
+                          <span>{event.venue}</span>
+                        </div>
+                      </div>
+                    )}
+
+                    {waiting && (
+                      <div
+                        role="status"
+                        className="rounded-xl border border-warning/30 bg-warning/10 p-4 text-xs text-warning"
+                      >
+                        <strong className="block text-sm">
+                          Queue position: #{position}
+                        </strong>
+                        <p className="mt-1 text-warning/85">
+                          {earlierEntries.length === 0
+                            ? "You are currently first in this event's waitlist."
+                            : `${earlierEntries.length} waitlist ${earlierEntries.length === 1 ? "entry is" : "entries are"} ahead of you.`}
+                        </p>
+                      </div>
+                    )}
+
+                    {entry.status === "promoted" && (
+                      <div
+                        role="status"
+                        className="rounded-xl border border-emerald-600/25 bg-emerald-50 p-4 text-xs text-emerald-800"
+                      >
+                        Your waitlist entry has been promoted. Check your registration passes below.
+                      </div>
+                    )}
+
+                    {members.length > 0 && (
+                      <div className="rounded-xl border border-line bg-bg/50 p-3.5">
+                        <p className="mb-2 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                          <Users className="h-3 w-3" /> Attendees
+                        </p>
+                        <ul className="space-y-1 text-xs text-ink/90">
+                          {members.map((member, index) => (
+                            <li key={`${entry.id}-${index}`}>
+                              {member.name ?? "Attendee"}
+                              {member.email ? (
+                                <span className="text-muted"> · {member.email}</span>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                      <span className="text-[11px] text-muted">
+                        Joined {new Date(entry.created_at).toLocaleString("en-IN")}
+                      </span>
+                      {waiting && (
+                        <form action={withdrawFromWaitlist.bind(null, entry.id)}>
+                          <button
+                            type="submit"
+                            className="rounded-xl border border-line-strong bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-danger/50 hover:text-danger"
+                          >
+                            Withdraw
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* REGISTRATIONS */}
+        <section className="space-y-5">
+          <div className="flex items-center gap-2.5">
+            <Ticket className="h-5 w-5 text-accent" />
+            <h2 className="font-display text-2xl font-bold text-ink">
+              Event passes
+            </h2>
+          </div>
+
+          {error ? (
+            <div
+              role="alert"
+              className="rounded-2xl border border-danger/35 bg-danger/10 p-5 text-sm text-danger"
+            >
+              Registrations couldn&apos;t load. Refresh to try again.
+            </div>
+          ) : !data?.length ? (
+            <div className="flex flex-col items-center rounded-3xl border border-dashed border-line-strong bg-surface/50 px-6 py-16 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/25 bg-accent/10 text-accent">
+                <Ticket className="h-5 w-5" />
+              </div>
+              <h3 className="mt-4 font-display text-xl font-bold text-ink">
+                No registrations yet
+              </h3>
+              <p className="mt-1.5 text-sm text-muted">
+                Explore events and register your team to unlock QR entry passes.
+              </p>
+              <Link
+                href="/dashboard"
+                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-bg hover:bg-accent-hover"
+              >
+                Explore events
+                <ArrowUpRight className="h-4 w-4" />
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {[...data]
+                .sort(
+                  (a, b) =>
+                    Number(b.id === selected) - Number(a.id === selected)
+                )
+                .map((registration) => {
+                  const event = registration.events as unknown as {
+                    title: string;
+                    starts_at: string;
+                    venue: string;
+                  } | null;
+
+                  const members = registration.team_members ?? [];
+                  const active = registration.status === "active";
+                  const checkedIn = members.some((member) =>
+                    Boolean(member.checked_in_at)
+                  );
+                  const isHighlighted = registration.id === selected;
+
+                  return (
+                    <section
+                      key={registration.id}
+                      className={`rounded-3xl border bg-surface p-6 sm:p-8 space-y-6 ${
+                        isHighlighted
+                          ? "border-accent/55 shadow-[0_0_40px_-15px_rgba(10,10,10,0.08)]"
+                          : "border-line"
+                      }`}
+                    >
+                      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
+                            {registration.team_name}
+                          </span>
+                          <h3 className="mt-1 font-display text-2xl font-bold text-ink">
+                            {event?.title ?? "Event registration"}
+                          </h3>
+                          {event && (
+                            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Calendar className="h-3.5 w-3.5 text-accent/80" />
+                                {eventDate(event.starts_at)}
+                              </span>
+                              <span className="inline-flex items-center gap-1.5">
+                                <MapPin className="h-3.5 w-3.5 text-accent/80" />
+                                {event.venue}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        <span
+                          className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider ${
+                            active
+                              ? "border-accent/35 bg-accent/10 text-accent"
+                              : "border-line-strong bg-surface-elevated text-muted"
+                          }`}
+                        >
+                          {active ? "Active" : "Cancelled"}
+                        </span>
+                      </div>
+
+                      {active && (
+                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                          {members.map((member) => (
+                            <Pass
+                              key={member.id}
+                              token={member.pass_token}
+                              name={member.name}
+                              checkedIn={Boolean(member.checked_in_at)}
+                            />
+                          ))}
+                        </div>
+                      )}
+
+                      {active && !checkedIn && (
+                        <div className="border-t border-line pt-4">
+                          <form
+                            action={cancelRegistration.bind(
+                              null,
+                              registration.id
+                            )}
+                          >
+                            <button
+                              type="submit"
+                              className="rounded-xl border border-line-strong bg-surface-elevated px-4 py-2 text-xs font-semibold text-muted transition-colors hover:border-danger/50 hover:text-danger"
+                            >
+                              Cancel registration
+                            </button>
+                          </form>
+                        </div>
+                      )}
+
+                      {active && checkedIn && (
+                        <p className="border-t border-line pt-4 text-xs text-muted">
+                          This registration cannot be cancelled because an attendee has already checked in.
+                        </p>
+                      )}
+                    </section>
+                  );
+                })}
+            </div>
+          )}
+        </section>
+      </div>
     </EventShell>
   );
 }

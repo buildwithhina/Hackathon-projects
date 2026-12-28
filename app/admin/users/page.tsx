@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ArrowLeft, Shield, Users } from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
 import { requireStaff } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { SectionHeader } from "@/app/components/ui/SectionHeader";
 import { UserManagementTable } from "./UserManagementTable";
+import { CreateStaffForm } from "./CreateStaffForm";
 
 type UserRole = "student" | "organizer" | "volunteer" | "admin";
 
@@ -35,9 +38,7 @@ export default async function AdminUsersPage({
         page: 1,
         perPage: 100,
       }),
-      adminClient
-        .from("eventhub_staff")
-        .select("user_id, role"),
+      adminClient.from("eventhub_staff").select("user_id, role"),
     ]);
 
   if (error) {
@@ -53,16 +54,12 @@ export default async function AdminUsersPage({
   const params = await searchParams;
 
   const roleMap = new Map<string, UserRole>(
-    (staffData ?? []).map((staff) => [
-      staff.user_id,
-      staff.role as UserRole,
-    ])
+    (staffData ?? []).map((staff) => [staff.user_id, staff.role as UserRole])
   );
 
   const users = [...data.users].sort(
     (a, b) =>
-      new Date(b.created_at).getTime() -
-      new Date(a.created_at).getTime()
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   );
 
   const roleCounts: Record<UserRole, number> = {
@@ -100,64 +97,83 @@ export default async function AdminUsersPage({
 
   return (
     <EventShell staff={role}>
-      <section className="admin-page-heading">
-        <div>
-          <p className="admin-eyebrow">EVENTHUB / ADMINISTRATION</p>
-          <h1>User Management</h1>
-          <p>
-            View registered accounts, monitor account status and
-            manage platform access from one place.
+      <div className="space-y-10">
+        <SectionHeader
+          eyebrow="EventHub / Administration"
+          title="User"
+          accent="management"
+          description="View accounts, manage platform roles, and create Volunteer, Organizer, or Admin accounts."
+          action={
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink hover:border-accent/50 hover:text-accent"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Admin Dashboard
+            </Link>
+          }
+        />
+
+        {params.updated === "1" && (
+          <p
+            role="status"
+            className="rounded-2xl border border-emerald-600/25 bg-emerald-50 px-5 py-4 text-sm text-emerald-800"
+          >
+            User role updated successfully.
           </p>
-        </div>
-      </section>
-
-      {params.updated === "1" && (
-        <p className="eh-notice admin-user-notice" role="status">
-          User role updated successfully.
-        </p>
-      )}
-
-      {params.error && (
-        <p className="eh-notice admin-user-notice" role="alert">
-          {errorMessages[params.error] ?? "Something went wrong."}
-        </p>
-      )}
-
-      <section className="admin-user-summary">
-        <div className="eh-panel admin-user-total">
-          <span>Total Registered Users</span>
-          <h2>{users.length}</h2>
-          <small>All platform accounts</small>
-        </div>
-
-        {(Object.entries(roleCounts) as [UserRole, number][]).map(
-          ([userRole, count]) => (
-            <div className="eh-panel" key={userRole}>
-              <span>{roleLabels[userRole]}s</span>
-              <h2>{count}</h2>
-              <small>Registered accounts</small>
-            </div>
-          )
         )}
-      </section>
 
-      <section className="eh-panel admin-users-panel">
-        <div className="admin-section-heading">
+        {params.error && (
+          <p
+            role="alert"
+            className="rounded-2xl border border-danger/35 bg-danger/10 px-5 py-4 text-sm text-danger"
+          >
+            {errorMessages[params.error] ?? "Something went wrong."}
+          </p>
+        )}
+
+        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="rounded-2xl border border-accent/35 bg-accent/10 p-5">
+            <div className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">
+              <Users className="h-3.5 w-3.5" />
+              Total Users
+            </div>
+            <h2 className="mt-2 font-display text-3xl font-extrabold text-ink">
+              {users.length}
+            </h2>
+          </div>
+
+          {(Object.entries(roleCounts) as [UserRole, number][]).map(
+            ([userRole, count]) => (
+              <div
+                key={userRole}
+                className="rounded-2xl border border-line bg-surface p-5"
+              >
+                <div className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  <Shield className="h-3.5 w-3.5 text-accent/80" />
+                  {roleLabels[userRole]}s
+                </div>
+                <h2 className="mt-2 font-display text-3xl font-extrabold text-ink">
+                  {count}
+                </h2>
+              </div>
+            )
+          )}
+        </section>
+
+        <CreateStaffForm />
+
+        <section className="rounded-3xl border border-line bg-surface p-6 sm:p-8 space-y-5">
           <div>
-            <h2>Registered Users</h2>
-            <p>
-              Search accounts, filter by role and manage platform access.
+            <h2 className="font-display text-2xl font-bold text-ink">
+              Registered Users
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              Search accounts, filter by role, and update platform access.
             </p>
           </div>
-        </div>
-
-        <UserManagementTable users={userItems} />
-      </section>
-
-      <div className="admin-users-back">
-        <Link className="eh-button secondary" href="/admin">
-          ← Back to Admin Dashboard
-        </Link>
+          <UserManagementTable users={userItems} />
+        </section>
       </div>
     </EventShell>
   );

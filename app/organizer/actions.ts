@@ -225,3 +225,126 @@ export async function issueCertificates(
     ? `Successfully issued ${data} certificate(s)!`
     : "No new certificates issued. Check attendance or previously issued certificates.";
 }
+
+export async function sendEventAnnouncement(
+  eventId: string,
+  _prevState: string,
+  form: FormData
+): Promise<string> {
+  const { supabase, user, role } = await requireStaff(true);
+
+  if (!uuid.test(eventId)) return "Invalid event selected.";
+
+  const title = String(form.get("title") ?? "").trim();
+  const message = String(form.get("message") ?? "").trim();
+
+  if (title.length < 3 || title.length > 120) {
+    return "Title must be between 3 and 120 characters.";
+  }
+  if (message.length < 5 || message.length > 500) {
+    return "Message must be between 5 and 500 characters.";
+  }
+
+  const { data: event } = await supabase
+    .from("events")
+    .select("id,created_by")
+    .eq("id", eventId)
+    .maybeSingle();
+
+  if (!event) return "Event not found.";
+
+  if (role !== "admin" && event.created_by !== user.id) {
+    return "You are not authorized to announce updates for this event.";
+  }
+
+  await notifyEventRegistrants({
+    eventId,
+    title,
+    message,
+    type: "event",
+    link: `/events/${eventId}`,
+  });
+
+  revalidatePath("/notifications");
+  return "Announcement sent to all active registrants!";
+}
+
+export async function cloneEvent(eventId: string) {
+  const { supabase, user, role } = await requireStaff(true);
+  if (!uuid.test(eventId)) return;
+
+  const { data: source } = await supabase
+    .from("events")
+    .select(
+      "title,category,description,venue,starts_at,ends_at,registration_deadline,capacity,created_by"
+    )
+    .eq("id", eventId)
+    .maybeSingle();
+
+  if (!source) return;
+  if (role !== "admin" && source.created_by !== user.id) return;
+
+  const { data: cloned, error } = await supabase
+    .from("events")
+    .insert({
+      title: `${source.title} (Copy)`,
+      category: source.category,
+      description: source.description,
+      venue: source.venue,
+      starts_at: source.starts_at,
+      ends_at: source.ends_at,
+      registration_deadline: source.registration_deadline,
+      capacity: source.capacity,
+      published: false,
+      created_by: user.id,
+    })
+    .select("id")
+    .single();
+
+  if (error || !cloned) return;
+
+  revalidatePath("/organizer");
+  redirect(`/organizer?event=${cloned.id}`);
+}
+
+export async function addEventRound(
+  eventId: string,
+  _prev: string,
+  formData: FormData
+): Promise<string> {
+  const { supabase } = await requireStaff(true);
+  if (!uuid.test(eventId)) return "Invalid event.";
+
+  const roundNumber = Math.max(1, Number(formData.get("roundNumber")) || 1);
+  const title = String(formData.get("title") ?? "").trim();
+  const deadlineRaw = String(formData.get("deadline") ?? "").trim();
+  const deadline = deadlineRaw ? new Date(deadlineRaw).toISOString() : "";
+
+  if (!title || !deadline) return "Enter a round title and deadline.";
+
+  const { error } = await supabase.from("event_rounds").insert({
+    event_id: eventId,
+    round_number: roundNumber,
+    title,
+    deadline,
+    status: "upcoming",
+  });
+
+  if (error) {
+    return error.message.includes("schema cache")
+      ? "Run supabase/migrations/10_hackathon_engine.sql first."
+      : "Could not add round.";
+  }
+
+  revalidatePath("/organizer");
+  revalidatePath(`/events/${eventId}`);
+  return "Round added.";
+}
+
+export async function deleteEventRound(roundId: string, eventId: string) {
+  const { supabase } = await requireStaff(true);
+  if (!uuid.test(roundId)) return;
+  await supabase.from("event_rounds").delete().eq("id", roundId);
+  revalidatePath("/organizer");
+  revalidatePath(`/events/${eventId}`);
+}

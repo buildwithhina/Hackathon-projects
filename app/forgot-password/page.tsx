@@ -1,9 +1,10 @@
-
 "use client";
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
+import { ArrowLeft, ArrowUpRight, KeyRound, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { EventShellClient } from "@/app/components/EventShellClient";
 
@@ -17,7 +18,6 @@ export default function ForgotPasswordPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Detect a verified password recovery event.
   useEffect(() => {
     const { auth } = createClient();
 
@@ -39,17 +39,13 @@ export default function ForgotPasswordPage() {
     };
   }, []);
 
-  // Send password reset email.
-  async function sendResetLink(
-    event: FormEvent<HTMLFormElement>
-  ) {
+  async function sendResetLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
     setBusy(true);
 
     try {
       const { auth } = createClient();
-
       const redirectUrl = new URL(
         "/forgot-password",
         process.env.NEXT_PUBLIC_SITE_URL || window.location.origin
@@ -75,10 +71,7 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  // Update password after recovery verification.
-  async function updatePassword(
-    event: FormEvent<HTMLFormElement>
-  ) {
+  async function updatePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
 
@@ -96,15 +89,11 @@ export default function ForgotPasswordPage() {
 
     try {
       const { auth } = createClient();
-
-      const { error } = await auth.updateUser({
-        password,
-      });
+      const { error } = await auth.updateUser({ password });
 
       if (error) throw error;
 
       await auth.signOut({ scope: "local" });
-
       router.replace("/login?message=password-updated");
       router.refresh();
     } catch (error) {
@@ -120,85 +109,124 @@ export default function ForgotPasswordPage() {
 
   return (
     <EventShellClient>
-      <section className="eh-panel eh-auth eh-form">
-        <h1>
-          {recoveryMode
-            ? "Create a new password"
-            : "Forgot password?"}
-        </h1>
+      <motion.section
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        className="mx-auto max-w-md py-6 sm:py-12"
+      >
+        <div className="rounded-3xl border border-line bg-surface p-8 shadow-2xl space-y-6">
+          <div>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-accent/30 bg-accent/10 text-accent">
+              {recoveryMode ? (
+                <KeyRound className="h-5 w-5" />
+              ) : (
+                <Mail className="h-5 w-5" />
+              )}
+            </div>
+            <h1 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+              {recoveryMode ? "Create a new password" : "Forgot password?"}
+            </h1>
+            <p className="mt-1.5 text-sm text-muted">
+              {recoveryMode
+                ? "Enter your new password below."
+                : "Enter your registered email address and we'll send you a reset link."}
+            </p>
+          </div>
 
-        <p>
-          {recoveryMode
-            ? "Enter your new password below."
-            : "Enter your registered email address. We will send you a password reset link."}
-        </p>
+          {recoveryMode ? (
+            <form onSubmit={updatePassword}>
+              <fieldset disabled={busy} className="space-y-4">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-medium text-muted">
+                    New password
+                  </span>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    minLength={8}
+                    required
+                    autoComplete="new-password"
+                    placeholder="At least 8 characters"
+                    className="w-full rounded-xl border border-line-strong bg-bg px-4 py-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                  />
+                </label>
 
-        {recoveryMode ? (
-          <form onSubmit={updatePassword}>
-            <fieldset disabled={busy}>
-              <label>
-                New password
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  minLength={8}
-                  required
-                  autoComplete="new-password"
-                />
-              </label>
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-medium text-muted">
+                    Confirm new password
+                  </span>
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    minLength={8}
+                    required
+                    autoComplete="new-password"
+                    placeholder="Repeat your password"
+                    className="w-full rounded-xl border border-line-strong bg-bg px-4 py-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                  />
+                </label>
 
-              <label>
-                Confirm new password
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) =>
-                    setConfirmPassword(e.target.value)
-                  }
-                  minLength={8}
-                  required
-                  autoComplete="new-password"
-                />
-              </label>
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3.5 text-sm font-bold text-bg hover:bg-accent-hover disabled:opacity-55"
+                >
+                  {busy ? "Updating..." : "Update password"}
+                  {!busy && <ArrowUpRight className="h-4 w-4" />}
+                </button>
+              </fieldset>
+            </form>
+          ) : (
+            <form onSubmit={sendResetLink}>
+              <fieldset disabled={busy} className="space-y-4">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-medium text-muted">
+                    Email address
+                  </span>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    autoComplete="email"
+                    placeholder="you@campus.edu"
+                    className="w-full rounded-xl border border-line-strong bg-bg px-4 py-3 text-sm text-ink placeholder:text-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                  />
+                </label>
 
-              <button type="submit" className="eh-button">
-                {busy ? "Updating..." : "Update password"}
-              </button>
-            </fieldset>
-          </form>
-        ) : (
-          <form onSubmit={sendResetLink}>
-            <fieldset disabled={busy}>
-              <label>
-                Email address
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  autoComplete="email"
-                  placeholder="Enter your email"
-                />
-              </label>
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3.5 text-sm font-bold text-bg hover:bg-accent-hover disabled:opacity-55"
+                >
+                  {busy ? "Sending..." : "Send reset link"}
+                  {!busy && <ArrowUpRight className="h-4 w-4" />}
+                </button>
+              </fieldset>
+            </form>
+          )}
 
-              <button type="submit" className="eh-button">
-                {busy ? "Sending..." : "Send reset link"}
-              </button>
-            </fieldset>
-          </form>
-        )}
+          {message && (
+            <p
+              role="status"
+              className="rounded-xl border border-accent/30 bg-accent/10 px-4 py-3 text-xs leading-relaxed text-ink"
+            >
+              {message}
+            </p>
+          )}
 
-        {message && (
-          <p className="eh-notice" role="status">
-            {message}
-          </p>
-        )}
-
-        <Link className="eh-back" href="/login">
-          Back to login
-        </Link>
-      </section>
+          <div className="border-t border-line pt-5 text-center">
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-ink"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to login
+            </Link>
+          </div>
+        </div>
+      </motion.section>
     </EventShellClient>
   );
 }

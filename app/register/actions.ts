@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireStudent, uuid } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sendEmail } from "@/lib/email";
 
 function getMembers(form: FormData) {
   const names = form.getAll("name").map((value) => String(value).trim());
@@ -138,6 +139,14 @@ export async function registerTeam(
   });
 
   if (auditError) console.error("Registration audit error:", auditError);
+
+  if (user.email) {
+    await sendEmail({
+      to: user.email,
+      subject: `Registration confirmed — ${event.title}`,
+      html: `<p>Hi there,</p><p>Your team <strong>${team}</strong> is confirmed for <strong>${event.title}</strong>.</p><p>View your QR pass anytime in EventHub → My Registrations.</p>`,
+    });
+  }
 
   revalidatePath("/admin");
   revalidatePath("/admin/registrations");
