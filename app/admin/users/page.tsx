@@ -4,6 +4,7 @@ import { ArrowLeft, Shield, Users } from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
 import { requireStaff } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { listAllAuthUsers } from "@/lib/supabase/users";
 import { SectionHeader } from "@/app/components/ui/SectionHeader";
 import { UserManagementTable } from "./UserManagementTable";
 import { CreateStaffForm } from "./CreateStaffForm";
@@ -32,17 +33,14 @@ export default async function AdminUsersPage({
 
   const adminClient = createAdminClient();
 
-  const [{ data, error }, { data: staffData, error: staffError }] =
+  const [{ users: rawUsers, error }, { data: staffData, error: staffError }] =
     await Promise.all([
-      adminClient.auth.admin.listUsers({
-        page: 1,
-        perPage: 100,
-      }),
+      listAllAuthUsers(adminClient),
       adminClient.from("eventhub_staff").select("user_id, role"),
     ]);
 
   if (error) {
-    console.error("User Management Error:", error.message);
+    console.error("User Management Error:", error);
     throw new Error("Unable to load registered users.");
   }
 
@@ -57,7 +55,7 @@ export default async function AdminUsersPage({
     (staffData ?? []).map((staff) => [staff.user_id, staff.role as UserRole])
   );
 
-  const users = [...data.users].sort(
+  const users = [...rawUsers].sort(
     (a, b) =>
       new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   );

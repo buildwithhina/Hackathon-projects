@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireStudent, uuid } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
+import { escapeHtml } from "@/lib/security";
 
 function getMembers(form: FormData) {
   const names = form.getAll("name").map((value) => String(value).trim());
@@ -71,6 +72,27 @@ export async function registerTeam(
 
   if (!event) return "This event is no longer available.";
 
+  // Enforce participation type & min/max team size server-side
+  const { data: rules } = await supabase
+    .from("events")
+    .select("participation_type,min_team_size,max_team_size")
+    .eq("id", eventId)
+    .maybeSingle();
+
+  if (rules) {
+    if (rules.participation_type === "solo" && members.length > 1) {
+      return "This event accepts individual (solo) registrations only.";
+    }
+    const minSize = Math.max(1, Number(rules.min_team_size) || 1);
+    const maxSize = Math.min(20, Math.max(minSize, Number(rules.max_team_size) || 20));
+    if (members.length < minSize) {
+      return `Please add at least ${minSize} team members for this event.`;
+    }
+    if (members.length > maxSize) {
+      return `This event allows a maximum of ${maxSize} team members.`;
+    }
+  }
+
   const { data, error } = await supabase.rpc("register_event", {
     p_event: eventId,
     p_team: team,
@@ -110,13 +132,38 @@ export async function registerTeam(
 
   const admin = createAdminClient();
 
+  // Check if this event requires admin/organizer approval before confirmation
+  const { data: approvalRow } = await admin
+    .from("events")
+    .select("require_approval")
+    .eq("id", eventId)
+    .maybeSingle();
+  const needsApproval = Boolean(approvalRow?.require_approval);
+
+  if (needsApproval) {
+    await Promise.all([
+      admin
+        .from("registrations")
+        .update({ status: "pending" })
+        .eq("id", data),
+      admin
+        .from("team_members")
+        .update({ status: "pending" })
+        .eq("registration_id", data),
+    ]);
+  }
+
   const { error: notificationError } = await admin
     .from("notifications")
     .insert({
       user_id: user.id,
-      title: "Registration confirmed!",
-      message: `Your registration for ${event.title} is confirmed.`,
-      type: "success",
+      title: needsApproval
+        ? "Registration submitted (Pending approval)"
+        : "Registration confirmed!",
+      message: needsApproval
+        ? `Your registration for ${event.title} is waiting for admin/organizer approval. Your QR pass will unlock once approved.`
+        : `Your registration for ${event.title} is confirmed.`,
+      type: needsApproval ? "info" : "success",
       link: "/my-registrations",
     });
 
@@ -141,10 +188,16 @@ export async function registerTeam(
   if (auditError) console.error("Registration audit error:", auditError);
 
   if (user.email) {
+    const safeTeam = escapeHtml(team);
+    const safeTitle = escapeHtml(event.title);
     await sendEmail({
       to: user.email,
-      subject: `Registration confirmed — ${event.title}`,
-      html: `<p>Hi there,</p><p>Your team <strong>${team}</strong> is confirmed for <strong>${event.title}</strong>.</p><p>View your QR pass anytime in EventHub → My Registrations.</p>`,
+      subject: needsApproval
+        ? `Registration received (Pending approval) — ${event.title}`
+        : `Registration confirmed — ${event.title}`,
+      html: needsApproval
+        ? `<p>Hi there,</p><p>Your team <strong>${safeTeam}</strong> has been submitted for <strong>${safeTitle}</strong> and is awaiting organizer/admin approval.</p><p>Your QR pass will unlock automatically once approved.</p>`
+        : `<p>Hi there,</p><p>Your team <strong>${safeTeam}</strong> is confirmed for <strong>${safeTitle}</strong>.</p><p>View your QR pass anytime in EventHub → My Registrations.</p>`,
     });
   }
 
@@ -185,6 +238,27 @@ export async function joinWaitlist(
     .maybeSingle();
 
   if (!event) return "This event is no longer available.";
+
+  // Enforce participation type & min/max team size server-side for waitlist too
+  const { data: wlRules } = await supabase
+    .from("events")
+    .select("participation_type,min_team_size,max_team_size")
+    .eq("id", eventId)
+    .maybeSingle();
+
+  if (wlRules) {
+    if (wlRules.participation_type === "solo" && members.length > 1) {
+      return "This event accepts individual (solo) registrations only.";
+    }
+    const minSize = Math.max(1, Number(wlRules.min_team_size) || 1);
+    const maxSize = Math.min(20, Math.max(minSize, Number(wlRules.max_team_size) || 20));
+    if (members.length < minSize) {
+      return `Please add at least ${minSize} team members for this event.`;
+    }
+    if (members.length > maxSize) {
+      return `This event allows a maximum of ${maxSize} team members.`;
+    }
+  }
 
   const { data, error } = await supabase.rpc("join_event_waitlist", {
     p_event: eventId,

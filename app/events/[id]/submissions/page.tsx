@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Code2, ExternalLink, FileText } from "lucide-react";
+import { ArrowLeft, Code2, ExternalLink, FileText, Trash2 } from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
 import { SectionHeader } from "@/app/components/ui/SectionHeader";
 import { uuid } from "@/lib/events";
+import { safeHttpUrl } from "@/lib/security";
 import { createClient } from "@/lib/supabase/server";
 import { SubmissionForm } from "./SubmissionForm";
+import { deleteSubmission } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +26,7 @@ export default async function EventSubmissionsPage({
       supabase.auth.getUser(),
       supabase
         .from("project_submissions")
-        .select("id,team_name,title,summary,repo_url,demo_url,deck_url,submitted_at")
+        .select("id,user_id,team_name,title,summary,repo_url,demo_url,deck_url,screenshots,submitted_at")
         .eq("event_id", id)
         .order("submitted_at", { ascending: false }),
     ]);
@@ -53,7 +55,10 @@ export default async function EventSubmissionsPage({
           <SubmissionForm eventId={event.id} />
         ) : (
           <div className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
-            <Link href={`/login?next=/events/${event.id}/submissions`} className="font-semibold text-accent hover:underline">
+            <Link
+              href={`/login?next=/events/${event.id}/submissions`}
+              className="font-semibold text-accent hover:underline"
+            >
               Sign in
             </Link>{" "}
             to submit your team&apos;s project.
@@ -79,52 +84,96 @@ export default async function EventSubmissionsPage({
             </p>
           ) : (
             <div className="grid gap-5 md:grid-cols-2">
-              {submissions.map((sub) => (
-                <article
-                  key={sub.id}
-                  className="rounded-2xl border border-line bg-surface p-6 space-y-3"
-                >
-                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-accent">
-                    {sub.team_name}
-                  </span>
-                  <h3 className="font-display text-xl font-bold text-ink">
-                    {sub.title}
-                  </h3>
-                  <p className="text-sm text-muted">{sub.summary}</p>
-                  <div className="flex flex-wrap gap-3 pt-2 text-xs font-semibold">
-                    {sub.repo_url && (
-                      <a
-                        href={sub.repo_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-ink hover:text-accent"
-                      >
-                        <Code2 className="h-3.5 w-3.5" /> Code
-                      </a>
+              {submissions.map((sub) => {
+                const isOwner = authData.user?.id === sub.user_id;
+                const repoUrl = safeHttpUrl(sub.repo_url ?? "");
+                const demoUrl = safeHttpUrl(sub.demo_url ?? "");
+                const deckUrl = safeHttpUrl(sub.deck_url ?? "");
+                const shots = Array.isArray(sub.screenshots)
+                  ? (sub.screenshots as unknown[])
+                      .map((u) => (typeof u === "string" ? safeHttpUrl(u) : null))
+                      .filter((u): u is string => Boolean(u))
+                  : [];
+                return (
+                  <article
+                    key={sub.id}
+                    className="rounded-2xl border border-line bg-surface p-6 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-accent">
+                        {sub.team_name}
+                      </span>
+                      {isOwner && (
+                        <form action={deleteSubmission.bind(null, sub.id, event.id)}>
+                          <button
+                            type="submit"
+                            className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-bg px-2 py-1 text-[11px] text-muted hover:border-danger hover:text-danger"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Delete
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                    <h3 className="font-display text-xl font-bold text-ink">
+                      {sub.title}
+                    </h3>
+                    <p className="text-sm text-muted">{sub.summary}</p>
+                    {shots.length > 0 && (
+                      <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3">
+                        {shots.map((shotUrl) => (
+                          <a
+                            key={shotUrl}
+                            href={shotUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block overflow-hidden rounded-lg border border-line bg-bg aspect-video"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={shotUrl}
+                              alt={`${sub.title} screenshot`}
+                              className="h-full w-full object-cover transition-transform hover:scale-105"
+                            />
+                          </a>
+                        ))}
+                      </div>
                     )}
-                    {sub.demo_url && (
-                      <a
-                        href={sub.demo_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-accent hover:underline"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" /> Live Demo
-                      </a>
-                    )}
-                    {sub.deck_url && (
-                      <a
-                        href={sub.deck_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-ink hover:text-accent"
-                      >
-                        <FileText className="h-3.5 w-3.5" /> Pitch Deck
-                      </a>
-                    )}
-                  </div>
-                </article>
-              ))}
+                    <div className="flex flex-wrap gap-3 pt-2 text-xs font-semibold">
+                      {repoUrl && (
+                        <a
+                          href={repoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-ink hover:text-accent"
+                        >
+                          <Code2 className="h-3.5 w-3.5" /> Code
+                        </a>
+                      )}
+                      {demoUrl && (
+                        <a
+                          href={demoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-accent hover:underline"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" /> Live Demo
+                        </a>
+                      )}
+                      {deckUrl && (
+                        <a
+                          href={deckUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-ink hover:text-accent"
+                        >
+                          <FileText className="h-3.5 w-3.5" /> Pitch Deck
+                        </a>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>

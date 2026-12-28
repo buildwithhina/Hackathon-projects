@@ -10,6 +10,7 @@ import {
   QrCode,
 } from "lucide-react";
 import { scanPass, type ScanResult } from "@/app/check-in/actions";
+import { SwissSelect } from "@/app/components/ui/SwissSelect";
 
 export function Scanner({
   events,
@@ -158,25 +159,23 @@ export function Scanner({
   return (
     <div className="rounded-3xl border border-line bg-surface p-7 sm:p-8 space-y-6 shadow-xl">
       <form onSubmit={handleSubmit} className="space-y-5">
-        <label className="block space-y-1.5">
+        <div className="block space-y-1.5">
           <span className="text-xs font-medium text-muted">Event</span>
-          <select
+          <SwissSelect
             value={eventId}
             disabled={busy || camera}
-            onChange={(event) => {
-              setEventId(event.target.value);
+            ariaLabel="Select event for check-in"
+            options={events.map((event) => ({
+              value: event.id,
+              label: event.title,
+            }))}
+            onChange={(nextId) => {
+              setEventId(nextId);
               setResult(undefined);
               setCode("");
             }}
-            className="w-full rounded-xl border border-line-strong bg-bg px-4 py-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-          >
-            {events.map((event) => (
-              <option key={event.id} value={event.id}>
-                {event.title}
-              </option>
-            ))}
-          </select>
-        </label>
+          />
+        </div>
 
         <button
           type="button"
@@ -237,7 +236,7 @@ export function Scanner({
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3.5 text-sm font-bold text-bg transition-all hover:bg-accent-hover disabled:opacity-55"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3.5 text-sm font-bold text-white transition-all hover:bg-accent-hover disabled:opacity-55"
         >
           <QrCode className="h-4 w-4" />
           {busy ? "Checking..." : "Validate and check in"}

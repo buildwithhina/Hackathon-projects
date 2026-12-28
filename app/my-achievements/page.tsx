@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, Award, Calendar, ShieldCheck } from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
-import { requireStudent, eventDate } from "@/lib/events";
+import { requireStudent, eventDate, normalizeRelation } from "@/lib/events";
 import { SectionHeader } from "@/app/components/ui/SectionHeader";
 
 export default async function MyAchievementsPage() {
@@ -68,7 +68,7 @@ export default async function MyAchievementsPage() {
             </p>
             <Link
               href="/dashboard"
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white hover:bg-accent-hover"
             >
               Explore events
               <ArrowUpRight className="h-4 w-4" />
@@ -77,9 +77,12 @@ export default async function MyAchievementsPage() {
         ) : (
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {certificates.map((certificate) => {
-              const event = certificate.events as unknown as {
-                title: string;
-              } | null;
+              const event = normalizeRelation(
+                certificate.events as unknown as
+                  | { title: string }
+                  | { title: string }[]
+                  | null
+              );
 
               return (
                 <article
@@ -87,6 +90,20 @@ export default async function MyAchievementsPage() {
                   className="group flex flex-col justify-between rounded-2xl border border-line bg-gradient-to-br from-surface-elevated to-surface p-6 transition-all duration-300 hover:-translate-y-1 hover:border-accent/45 hover:shadow-[0_20px_50px_-24px_rgba(10,10,10,0.08)]"
                 >
                   <div>
+                    {/* Mini Swiss Certificate Frame Preview */}
+                    <div className="mb-4 rounded-xl border border-ink/15 bg-bg p-3.5 text-center">
+                      <div className="h-1 w-10 mx-auto rounded-full bg-accent" />
+                      <p className="mt-2 font-mono text-[8px] font-bold uppercase tracking-[0.22em] text-muted">
+                        Certificate of Achievement
+                      </p>
+                      <p className="mt-1 truncate font-display text-xs font-extrabold text-ink">
+                        {certificate.recipient_name}
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-[8px] text-accent">
+                        {certificate.certificate_code}
+                      </p>
+                    </div>
+
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-accent/30 bg-accent/10 text-accent">
                         <Award className="h-5 w-5" />
@@ -123,7 +140,7 @@ export default async function MyAchievementsPage() {
                     href={`/certificates/${encodeURIComponent(
                       certificate.certificate_code
                     )}`}
-                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-bold text-bg transition-all hover:bg-accent-hover"
+                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-bold text-white transition-all hover:bg-accent-hover"
                   >
                     View &amp; Download
                     <ArrowUpRight className="h-4 w-4" />

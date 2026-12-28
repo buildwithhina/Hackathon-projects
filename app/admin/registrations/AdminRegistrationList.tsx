@@ -1,7 +1,8 @@
-
 "use client";
 
 import { useMemo, useState } from "react";
+import { ChevronDown, ChevronUp, Search } from "lucide-react";
+import { SwissSelect } from "@/app/components/ui/SwissSelect";
 
 type Member = {
   id: string;
@@ -43,28 +44,81 @@ type Props = {
 function formatDate(value: string | null) {
   if (!value) return "—";
 
-  return new Intl.DateTimeFormat("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date(value)) + " IST";
+  return (
+    new Intl.DateTimeFormat("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Kolkata",
+    }).format(new Date(value)) + " IST"
+  );
 }
 
-function isCancelled(registration: Registration) {
-  return registration.status !== "active" ||
-    Boolean(registration.cancelled_at);
+function getRegistrationStatus(registration: Registration) {
+  if (registration.status === "pending") return "pending";
+  if (registration.status === "rejected") return "rejected";
+  if (registration.status === "active" && !registration.cancelled_at) {
+    return "active";
+  }
+  return "cancelled";
+}
+
+function toIstDateKey(iso: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
 }
 
 function attendanceStatus(registration: Registration) {
   const members = registration.team_members ?? [];
-  const active = members.filter((member) => member.status === "active");
+  const eligible = members.filter((member) => member.status === "active");
 
-  if (!active.length) return "pending";
+  if (!eligible.length) return "pending";
 
-  return active.some((member) => member.checked_in_at)
+  return eligible.some((member) => member.checked_in_at)
     ? "checked_in"
     : "pending";
 }
+
+const STATUS_OPTIONS = [
+  { value: "all", label: "All statuses" },
+  { value: "active", label: "Active" },
+  { value: "pending", label: "Pending approval" },
+  { value: "rejected", label: "Rejected" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+const ATTENDANCE_OPTIONS = [
+  { value: "all", label: "All attendance" },
+  { value: "checked_in", label: "Checked-in" },
+  { value: "pending", label: "Not checked-in" },
+];
+
+const SORT_OPTIONS = [
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+];
+
+const STATUS_BADGE: Record<string, { label: string; className: string }> = {
+  active: {
+    label: "Active",
+    className: "border-emerald-600/25 bg-emerald-50 text-emerald-700",
+  },
+  pending: {
+    label: "Pending",
+    className: "border-warning/35 bg-warning/10 text-warning",
+  },
+  rejected: {
+    label: "Rejected",
+    className: "border-danger/35 bg-danger/10 text-danger",
+  },
+  cancelled: {
+    label: "Cancelled",
+    className: "border-line-strong bg-surface text-muted",
+  },
+};
 
 export function AdminRegistrationList({ registrations }: Props) {
   const [search, setSearch] = useState("");
@@ -85,7 +139,10 @@ export function AdminRegistrationList({ registrations }: Props) {
       }
     });
 
-    return Array.from(map.entries());
+    return [
+      { value: "all", label: "All events" },
+      ...Array.from(map.entries()).map(([value, label]) => ({ value, label })),
+    ];
   }, [registrations]);
 
   const filtered = useMemo(() => {
@@ -106,63 +163,41 @@ export function AdminRegistrationList({ registrations }: Props) {
             member.email,
             member.department,
           ]),
-        ].join(" ").toLowerCase();
+        ]
+          .join(" ")
+          .toLowerCase();
 
-        const cancelled = isCancelled(registration);
+        const regStatus = getRegistrationStatus(registration);
         const attendanceValue = attendanceStatus(registration);
 
         const matchesSearch = !query || searchable.includes(query);
-
-        const matchesStatus =
-          status === "all" ||
-          (status === "active" && !cancelled) ||
-          (status === "cancelled" && cancelled);
-
+        const matchesStatus = status === "all" || regStatus === status;
         const matchesEvent =
-          eventFilter === "all" ||
-          registration.event_id === eventFilter;
-
+          eventFilter === "all" || registration.event_id === eventFilter;
         const matchesAttendance =
           attendance === "all" ||
-          (attendance === "checked_in" &&
-            attendanceValue === "checked_in") ||
-          (attendance === "pending" &&
-            attendanceValue === "pending");
+          (attendance === "checked_in" && attendanceValue === "checked_in") ||
+          (attendance === "pending" && attendanceValue === "pending");
 
-        const created = new Date(registration.created_at)
-          .getTime();
+        const dateKey = toIstDateKey(registration.created_at);
+        const matchesFrom = !fromDate || dateKey >= fromDate;
+        const matchesTo = !toDate || dateKey <= toDate;
 
-        const matchesFrom =
-          !fromDate ||
-          created >= new Date(`${fromDate}T00:00:00`).getTime();
-
-        const matchesTo =
-          !toDate ||
-          created <= new Date(`${toDate}T23:59:59.999`).getTime();
-
-        return matchesSearch &&
+        return (
+          matchesSearch &&
           matchesStatus &&
           matchesEvent &&
           matchesAttendance &&
           matchesFrom &&
-          matchesTo;
+          matchesTo
+        );
       })
       .sort((a, b) => {
         const first = new Date(a.created_at).getTime();
         const second = new Date(b.created_at).getTime();
-
         return sort === "oldest" ? first - second : second - first;
       });
-  }, [
-    registrations,
-    search,
-    status,
-    eventFilter,
-    attendance,
-    fromDate,
-    toDate,
-    sort,
-  ]);
+  }, [registrations, search, status, eventFilter, attendance, fromDate, toDate, sort]);
 
   function resetFilters() {
     setSearch("");
@@ -174,94 +209,93 @@ export function AdminRegistrationList({ registrations }: Props) {
     setSort("newest");
   }
 
+  const hasFilters = Boolean(
+    search ||
+      status !== "all" ||
+      eventFilter !== "all" ||
+      attendance !== "all" ||
+      fromDate ||
+      toDate ||
+      sort !== "newest"
+  );
+
   return (
-    <div className="admin-registration-list">
-      <div className="admin-registration-toolbar">
-        <div className="admin-event-search">
-          <span aria-hidden="true">⌕</span>
+    <div className="space-y-5">
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+        <div className="relative md:col-span-2 lg:col-span-1">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search student, email, team or event..."
+            placeholder="Search student, team, event..."
             aria-label="Search registrations"
+            className="h-[42px] w-full rounded-xl border border-line-strong bg-bg pl-10 pr-4 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
           />
         </div>
 
-        <select
+        <SwissSelect
           value={status}
-          onChange={(event) => setStatus(event.target.value)}
-          aria-label="Registration status"
-        >
-          <option value="all">All statuses</option>
-          <option value="active">Active</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
+          onChange={setStatus}
+          options={STATUS_OPTIONS}
+          ariaLabel="Registration status"
+        />
 
-        <select
+        <SwissSelect
           value={eventFilter}
-          onChange={(event) => setEventFilter(event.target.value)}
-          aria-label="Filter by event"
-        >
-          <option value="all">All events</option>
-          {eventOptions.map(([id, title]) => (
-            <option value={id} key={id}>{title}</option>
-          ))}
-        </select>
+          onChange={setEventFilter}
+          options={eventOptions}
+          ariaLabel="Filter by event"
+        />
 
-        <select
+        <SwissSelect
           value={attendance}
-          onChange={(event) => setAttendance(event.target.value)}
-          aria-label="Attendance filter"
-        >
-          <option value="all">All attendance</option>
-          <option value="checked_in">Checked-in</option>
-          <option value="pending">Not checked-in</option>
-        </select>
+          onChange={setAttendance}
+          options={ATTENDANCE_OPTIONS}
+          ariaLabel="Attendance filter"
+        />
 
-        <select
+        <SwissSelect
           value={sort}
-          onChange={(event) => setSort(event.target.value)}
-          aria-label="Sort registrations"
-        >
-          <option value="newest">Newest first</option>
-          <option value="oldest">Oldest first</option>
-        </select>
+          onChange={setSort}
+          options={SORT_OPTIONS}
+          ariaLabel="Sort registrations"
+        />
       </div>
 
-      <div className="admin-registration-date-filters">
-        <label>
-          From date
+      <div className="flex flex-wrap items-end gap-4">
+        <label className="space-y-1 text-xs font-medium text-muted">
+          <span className="block">From date (IST)</span>
           <input
             type="date"
             value={fromDate}
             onChange={(event) => setFromDate(event.target.value)}
+            className="h-[40px] rounded-xl border border-line-strong bg-bg px-3 text-sm text-ink focus:border-accent focus:outline-none"
           />
         </label>
 
-        <label>
-          To date
+        <label className="space-y-1 text-xs font-medium text-muted">
+          <span className="block">To date (IST)</span>
           <input
             type="date"
             value={toDate}
             min={fromDate || undefined}
             onChange={(event) => setToDate(event.target.value)}
+            className="h-[40px] rounded-xl border border-line-strong bg-bg px-3 text-sm text-ink focus:border-accent focus:outline-none"
           />
         </label>
       </div>
 
-      <div className="admin-event-results">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         <span>
-          Showing <strong>{filtered.length}</strong> of{" "}
-          <strong>{registrations.length}</strong> registrations
+          Showing <strong className="text-ink">{filtered.length}</strong> of{" "}
+          <strong className="text-ink">{registrations.length}</strong> registrations
         </span>
 
-        {(search || status !== "all" ||
-          eventFilter !== "all" || attendance !== "all" ||
-          fromDate || toDate || sort !== "newest") && (
+        {hasFilters && (
           <button
             type="button"
-            className="admin-clear-filters"
+            className="font-semibold text-accent hover:underline"
             onClick={resetFilters}
           >
             Reset filters
@@ -270,149 +304,190 @@ export function AdminRegistrationList({ registrations }: Props) {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="admin-empty-state">
-          <h3>No matching registrations</h3>
-          <p>Try changing your search or filters.</p>
+        <div className="rounded-2xl border border-dashed border-line-strong bg-bg p-10 text-center">
+          <h3 className="font-display text-lg font-bold text-ink">
+            No matching registrations
+          </h3>
+          <p className="mt-1 text-sm text-muted">
+            Try changing your search or filters.
+          </p>
         </div>
       ) : (
-        <div className="admin-registration-cards">
+        <div className="space-y-4">
           {filtered.map((registration) => {
             const members = registration.team_members ?? [];
-            const cancelled = isCancelled(registration);
+            const regStatus = getRegistrationStatus(registration);
+            const badge = STATUS_BADGE[regStatus] ?? STATUS_BADGE.cancelled;
             const checkedIn = members.filter(
-              (member) => member.status === "active" &&
-                Boolean(member.checked_in_at)
+              (member) => member.status === "active" && Boolean(member.checked_in_at)
             ).length;
-
             const expandedRow = expanded === registration.id;
 
             return (
               <article
-                className="admin-registration-card"
                 key={registration.id}
+                className="rounded-2xl border border-line bg-bg p-6 space-y-4"
               >
-                <div className="admin-registration-card-top">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <div className="admin-event-badges">
-                      <span className={`admin-status ${
-                        cancelled ? "draft" : "published"
-                      }`}>
-                        {cancelled ? "Cancelled" : "Active"}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${badge.className}`}
+                      >
+                        {badge.label}
                       </span>
 
-                      <span className={`admin-status ${
-                        checkedIn > 0 ? "live" : "upcoming"
-                      }`}>
-                        {checkedIn > 0
-                          ? `${checkedIn}/${members.length} Checked-in`
-                          : "Attendance pending"}
-                      </span>
+                      {regStatus === "active" && (
+                        <span className="rounded-full border border-line-strong bg-surface px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink">
+                          {checkedIn > 0
+                            ? `${checkedIn}/${members.length} Checked-in`
+                            : "Attendance pending"}
+                        </span>
+                      )}
                     </div>
 
-                    <h3>{registration.team_name}</h3>
-                    <p>{registration.events?.title ?? "Event unavailable"}</p>
+                    <h3 className="mt-2 font-display text-xl font-bold text-ink">
+                      {registration.team_name}
+                    </h3>
+                    <p className="text-xs font-medium text-muted">
+                      {registration.events?.title ?? "Event unavailable"}
+                    </p>
                   </div>
 
-                  <div className="admin-registration-created">
-                    <span>Registered on</span>
-                    <strong>{formatDate(registration.created_at)}</strong>
+                  <div className="sm:text-right">
+                    <span className="block font-mono text-[10px] uppercase tracking-wider text-muted">
+                      Registered on
+                    </span>
+                    <strong className="text-xs font-semibold text-ink">
+                      {formatDate(registration.created_at)}
+                    </strong>
                   </div>
                 </div>
 
-                <div className="admin-registration-details">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
                   <div>
-                    <span>Team leader</span>
-                    <strong>{registration.leader_name || "—"}</strong>
-                    <small>{registration.leader_email || "—"}</small>
+                    <span className="block font-mono text-[10px] uppercase tracking-wider text-muted">
+                      Team leader
+                    </span>
+                    <strong className="mt-0.5 block font-semibold text-ink">
+                      {registration.leader_name || "—"}
+                    </strong>
+                    <span className="block truncate text-[11px] text-muted">
+                      {registration.leader_email || "—"}
+                    </span>
                   </div>
 
                   <div>
-                    <span>Participants</span>
-                    <strong>{members.length}</strong>
+                    <span className="block font-mono text-[10px] uppercase tracking-wider text-muted">
+                      Participants
+                    </span>
+                    <strong className="mt-0.5 block font-mono text-sm font-bold text-ink">
+                      {members.length}
+                    </strong>
                   </div>
 
                   <div>
-                    <span>Event date</span>
-                    <strong>
+                    <span className="block font-mono text-[10px] uppercase tracking-wider text-muted">
+                      Event date
+                    </span>
+                    <strong className="mt-0.5 block font-semibold text-ink">
                       {formatDate(registration.events?.starts_at ?? null)}
                     </strong>
                   </div>
 
                   <div>
-                    <span>Registration ID</span>
-                    <strong>{registration.id.slice(0, 8)}…</strong>
+                    <span className="block font-mono text-[10px] uppercase tracking-wider text-muted">
+                      Registration ID
+                    </span>
+                    <strong className="mt-0.5 block font-mono text-ink">
+                      {registration.id.slice(0, 8)}…
+                    </strong>
                   </div>
                 </div>
 
-                {cancelled && registration.cancelled_at && (
-                  <p className="admin-registration-cancelled">
-                    Cancelled on: {formatDate(registration.cancelled_at)}
+                {registration.cancelled_at && (
+                  <p className="text-xs text-muted">
+                    {regStatus === "rejected" ? "Rejected on: " : "Cancelled on: "}
+                    {formatDate(registration.cancelled_at)}
                   </p>
                 )}
 
                 <button
                   type="button"
-                  className="admin-registration-expand"
                   aria-expanded={expandedRow}
-                  onClick={() =>
-                    setExpanded(expandedRow ? null : registration.id)
-                  }
+                  onClick={() => setExpanded(expandedRow ? null : registration.id)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:border-ink"
                 >
-                  {expandedRow ? "Hide team details ↑" : "View team details ↓"}
+                  {expandedRow ? (
+                    <>
+                      Hide team details <ChevronUp className="h-3.5 w-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      View team details <ChevronDown className="h-3.5 w-3.5" />
+                    </>
+                  )}
                 </button>
 
                 {expandedRow && (
-                  <div className="admin-registration-members">
-                    <div className="admin-section-heading">
-                      <div>
-                        <h4>Team members</h4>
-                        <p>
-                          {members.length} individual participant records
-                        </p>
-                      </div>
+                  <div className="space-y-3 border-t border-line pt-4">
+                    <div>
+                      <h4 className="font-display text-sm font-bold text-ink">
+                        Team members
+                      </h4>
+                      <p className="text-xs text-muted">
+                        {members.length} individual participant records
+                      </p>
                     </div>
 
                     {members.length === 0 ? (
-                      <p className="admin-muted">No team members found.</p>
+                      <p className="text-xs text-muted">No team members found.</p>
                     ) : (
-                      <div className="eh-table admin-registration-table">
-                        <table>
-                          <thead>
+                      <div className="overflow-x-auto rounded-xl border border-line">
+                        <table className="w-full min-w-[520px] text-left text-xs">
+                          <thead className="border-b border-line bg-surface font-mono text-[10px] uppercase tracking-wider text-muted">
                             <tr>
-                              <th>Participant</th>
-                              <th>Department</th>
-                              <th>Year</th>
-                              <th>Attendance</th>
+                              <th className="px-4 py-3">Participant</th>
+                              <th className="px-4 py-3">Department</th>
+                              <th className="px-4 py-3">Year</th>
+                              <th className="px-4 py-3">Attendance</th>
                             </tr>
                           </thead>
-
-                          <tbody>
+                          <tbody className="divide-y divide-line">
                             {members.map((member) => (
                               <tr key={member.id}>
-                                <td>
-                                  <strong>{member.name}</strong>
-                                  <small>{member.email}</small>
+                                <td className="px-4 py-3">
+                                  <strong className="block font-semibold text-ink">
+                                    {member.name}
+                                  </strong>
+                                  <span className="text-muted">{member.email}</span>
                                   {member.is_leader && (
-                                    <span className="admin-registration-leader">
-                                      Team Leader
+                                    <span className="ml-2 rounded-full border border-accent/25 bg-accent/10 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase text-accent">
+                                      Leader
                                     </span>
                                   )}
                                 </td>
-
-                                <td>{member.department || "—"}</td>
-                                <td>{member.year || "—"}</td>
-
-                                <td>
+                                <td className="px-4 py-3 text-muted">
+                                  {member.department || "—"}
+                                </td>
+                                <td className="px-4 py-3 text-muted">
+                                  {member.year || "—"}
+                                </td>
+                                <td className="px-4 py-3">
                                   {member.checked_in_at ? (
-                                    <span className="admin-status published">
-                                      Checked-in
-                                      <small>
+                                    <span className="inline-flex flex-col rounded-lg border border-emerald-600/25 bg-emerald-50 px-2.5 py-1 text-emerald-700">
+                                      <strong className="font-semibold">Checked-in</strong>
+                                      <span className="text-[10px]">
                                         {formatDate(member.checked_in_at)}
-                                      </small>
+                                      </span>
                                     </span>
                                   ) : (
-                                    <span className="admin-status upcoming">
-                                      Pending
+                                    <span className="rounded-full border border-line-strong bg-surface px-2.5 py-0.5 font-mono text-[10px] uppercase text-muted">
+                                      {member.status === "pending"
+                                        ? "Awaiting approval"
+                                        : member.status === "cancelled"
+                                          ? "Cancelled"
+                                          : "Pending"}
                                     </span>
                                   )}
                                 </td>

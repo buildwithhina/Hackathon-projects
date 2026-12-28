@@ -149,7 +149,11 @@ function formatDate(value: string) {
 }
 
 function csvValue(value: string | number) {
-  return `"${String(value).replaceAll('"', '""')}"`;
+  let str = String(value);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return `"${str.replaceAll('"', '""')}"`;
 }
 
 export default async function AdminDashboard() {
@@ -531,6 +535,13 @@ export default async function AdminDashboard() {
       title: "Reports & Export",
       desc: "Download attendance & feedback datasets",
       icon: FileBarChart,
+    },
+    {
+      num: "10",
+      href: "/admin/audit",
+      title: "Audit Log",
+      desc: "Searchable history of platform actions",
+      icon: Shield,
     },
   ];
 

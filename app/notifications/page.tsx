@@ -88,7 +88,7 @@ export default async function NotificationsPage() {
               <form action={markAllNotificationsRead}>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-bg hover:bg-accent-hover"
+                  className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-hover"
                 >
                   <CheckCheck className="h-4 w-4" />
                   Mark all as read
@@ -118,7 +118,7 @@ export default async function NotificationsPage() {
             </p>
             <Link
               href="/dashboard"
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white hover:bg-accent-hover"
             >
               <Sparkles className="h-4 w-4" />
               Explore events

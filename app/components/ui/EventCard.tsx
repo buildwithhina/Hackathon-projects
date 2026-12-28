@@ -40,32 +40,35 @@ export function EventCard({
   rating,
 }: EventCardProps) {
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-all duration-300 hover:-translate-y-1.5 hover:border-accent/40 hover:shadow-[0_24px_60px_-24px_rgba(10,10,10,0.08)]">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-line bg-bg transition-all duration-200 hover:-translate-y-1 hover:border-ink hover:shadow-[8px_8px_0px_0px_rgba(10,10,10,0.06)]">
+      {/* Top Swiss red accent rule on hover */}
+      <div className="absolute inset-x-0 top-0 z-10 h-[3px] bg-accent opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+
       {/* Image Header */}
       <Link
         href={`/events/${id}`}
-        className="relative block aspect-[16/10] w-full overflow-hidden bg-surface-elevated"
+        className="relative block aspect-[16/10] w-full overflow-hidden border-b border-line bg-surface"
       >
         <Image
           src={image}
           alt={`${category} event: ${title}`}
           fill
+          loading="lazy"
           unoptimized
           className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/20 to-transparent" />
 
-        <div className="absolute inset-x-4 top-4 flex items-center justify-between gap-2">
-          <span className="rounded-full border border-white/15 bg-bg/70 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-ink backdrop-blur-md">
+        <div className="absolute inset-x-3.5 top-3.5 flex items-center justify-between gap-2">
+          <span className="rounded-md border border-ink/15 bg-white/92 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-ink backdrop-blur-sm">
             {category}
           </span>
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] backdrop-blur-md ${
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] backdrop-blur-sm ${
               closed
-                ? "border-line-strong bg-bg/75 text-muted"
+                ? "border-line-strong bg-white/92 text-muted"
                 : closingSoon
-                  ? "border-warning/45 bg-warning/20 text-warning"
-                  : "border-accent/40 bg-accent/15 text-accent"
+                  ? "border-amber-600/30 bg-amber-50/95 text-amber-800"
+                  : "border-accent/30 bg-white/95 text-accent"
             }`}
           >
             {!closed && !closingSoon && (
@@ -78,9 +81,9 @@ export function EventCard({
       </Link>
 
       {/* Body */}
-      <div className="flex flex-1 flex-col p-6">
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
         <Link href={`/events/${id}`}>
-          <h3 className="font-display text-xl font-bold tracking-tight text-ink transition-colors group-hover:text-accent">
+          <h3 className="font-display text-xl font-black tracking-[-0.025em] text-ink transition-colors group-hover:text-accent">
             {title}
           </h3>
         </Link>
@@ -109,21 +112,21 @@ export function EventCard({
                     />
                   ))}
                 </div>
-                <span className="font-semibold text-ink">
+                <span className="tabular-nums font-bold text-ink">
                   {rating.average.toFixed(1)}
                 </span>
                 <span className="text-muted">({rating.count})</span>
               </>
             ) : (
-              <span className="font-mono text-[11px] text-muted/80">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-muted/80">
                 No reviews yet
               </span>
             )}
           </div>
 
           {typeof capacity === "number" && capacity > 0 && (
-            <span className="inline-flex items-center gap-1 font-mono text-[10px] text-muted">
-              <Users className="h-3 w-3 text-accent/70" />
+            <span className="tabular-nums inline-flex items-center gap-1 font-mono text-[10px] font-medium text-muted">
+              <Users className="h-3 w-3 text-accent" />
               {capacity} seats
             </span>
           )}
@@ -136,11 +139,11 @@ export function EventCard({
         {/* Metadata */}
         <div className="mt-5 space-y-2 border-t border-line pt-4 text-xs text-muted">
           <div className="flex items-center gap-2">
-            <Calendar className="h-3.5 w-3.5 shrink-0 text-accent/80" />
-            <span className="truncate">{dateLabel}</span>
+            <Calendar className="h-3.5 w-3.5 shrink-0 text-accent" />
+            <span className="truncate font-medium text-ink/85">{dateLabel}</span>
           </div>
           <div className="flex items-center gap-2">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-accent/80" />
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" />
             <span className="truncate">{venue}</span>
           </div>
         </div>
@@ -148,16 +151,16 @@ export function EventCard({
         <div className="mt-5 grid grid-cols-2 gap-2.5">
           <Link
             href={`/events/${id}`}
-            className="inline-flex items-center justify-center rounded-xl border border-line-strong bg-surface-elevated px-3 py-2.5 text-xs font-semibold text-ink transition-colors hover:border-accent/50 hover:text-accent"
+            className="inline-flex items-center justify-center rounded-lg border border-line-strong bg-surface px-3 py-2.5 text-xs font-bold text-ink transition-colors hover:border-ink hover:bg-ink hover:text-white"
           >
             Details
           </Link>
           <Link
             href={`/register?event=${id}`}
-            className={`inline-flex items-center justify-center gap-1 rounded-xl px-3 py-2.5 text-xs font-bold transition-all duration-200 ${
+            className={`inline-flex items-center justify-center gap-1 rounded-lg px-3 py-2.5 text-xs font-bold transition-colors ${
               closed
-                ? "border border-line-strong bg-surface text-muted"
-                : "bg-accent text-bg hover:bg-accent-hover"
+                ? "border border-line bg-surface text-muted"
+                : "bg-accent text-white hover:bg-accent-hover"
             }`}
           >
             <span>{closed ? "Closed" : "Register"}</span>

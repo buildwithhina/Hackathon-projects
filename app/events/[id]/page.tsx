@@ -14,7 +14,8 @@ import {
   Users,
 } from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
-import { eventDate, eventFields, uuid } from "@/lib/events";
+import { eventDate, eventFields, eventRichFields, uuid, type EventRichData } from "@/lib/events";
+import { safeHttpUrl } from "@/lib/security";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { EventDetailActions } from "./EventDetailActions";
@@ -22,6 +23,32 @@ import { CountdownTimer } from "@/app/components/ui/CountdownTimer";
 import { CalendarButton } from "@/app/components/ui/CalendarButton";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  if (!uuid.test(id)) return { title: "Event | EventHub" };
+  const supabase = await createClient();
+  const { data: ev } = await supabase
+    .from("events")
+    .select("title,description,category,venue")
+    .eq("id", id)
+    .eq("published", true)
+    .maybeSingle();
+  if (!ev) return { title: "Event Not Found | EventHub" };
+  return {
+    title: `${ev.title} | EventHub`,
+    description: ev.description.slice(0, 160),
+    openGraph: {
+      title: ev.title,
+      description: `${ev.category} · ${ev.venue} — ${ev.description.slice(0, 130)}`,
+      type: "website",
+    },
+  };
+}
 
 function getEventImage(category: string, title: string) {
   const value = `${category} ${title}`.toLowerCase();
@@ -77,6 +104,17 @@ export default async function EventDetailPage({
 
   const event = eventRes.data;
   const user = authRes.data.user;
+
+  // Fetch optional extended fields safely (never crashes if 11_event_rich_fields.sql isn't run yet)
+  const { data: richData } = await supabase
+    .from("events")
+    .select(eventRichFields)
+    .eq("id", id)
+    .maybeSingle();
+  const rich = (richData ?? {}) as EventRichData;
+  const coverImage =
+    safeHttpUrl(rich.banner_url ?? "") || getEventImage(event.category, event.title);
+  const meetingUrl = safeHttpUrl(rich.meeting_url ?? "");
   const availableSeats = typeof seatsRes.data === "number" ? seatsRes.data : 0;
   const bookedSeats = Math.max(0, event.capacity - availableSeats);
   const fillPct =
@@ -97,9 +135,10 @@ export default async function EventDetailPage({
       : 0;
 
   let staffRole: string | undefined;
-  let alreadyRegistered = false;
+  let registrationStatus: "active" | "pending" | null = null;
+  let isSavedServer = false;
   if (user) {
-    const [staffRes, regRes] = await Promise.all([
+    const [staffRes, regRes, savedRes] = await Promise.all([
       supabase
         .from("eventhub_staff")
         .select("role")
@@ -107,15 +146,71 @@ export default async function EventDetailPage({
         .maybeSingle(),
       supabase
         .from("registrations")
+        .select("id,status")
+        .eq("event_id", id)
+        .eq("user_id", user.id)
+        .in("status", ["pending", "active"])
+        .maybeSingle(),
+      supabase
+        .from("saved_events")
         .select("id")
         .eq("event_id", id)
         .eq("user_id", user.id)
-        .eq("status", "active")
         .maybeSingle(),
     ]);
     staffRole = staffRes.data?.role;
-    alreadyRegistered = Boolean(regRes.data);
+    isSavedServer = Boolean(savedRes.data);
+    registrationStatus =
+      regRes.data?.status === "active"
+        ? "active"
+        : regRes.data?.status === "pending"
+          ? "pending"
+          : null;
   }
+
+  // Safely check winners podium (requires 15_features_suite.sql)
+  const { data: winnerFlag } = await supabase
+    .from("events")
+    .select("winners_published")
+    .eq("id", id)
+    .maybeSingle();
+
+  let topWinners: Array<{ id: string; title: string; team_name: string; avg: number }> = [];
+  if (winnerFlag?.winners_published) {
+    const { data: rpcWinners, error: rpcErr } = await supabase.rpc("get_event_winners", {
+      p_event: id,
+    });
+    if (!rpcErr && Array.isArray(rpcWinners)) {
+      topWinners = (rpcWinners as Array<{ id: string; title: string; team_name: string; avg_score: number }>).map(
+        (w) => ({
+          id: w.id,
+          title: w.title,
+          team_name: w.team_name,
+          avg: Number(w.avg_score) || 0,
+        })
+      );
+    } else {
+      // Safe fallback using admin client strictly gated on winners_published === true
+      const { data: subs } = await admin
+        .from("project_submissions")
+        .select("id,title,team_name,submission_scores(total_score)")
+        .eq("event_id", id);
+      topWinners = (subs ?? [])
+        .map((s) => {
+          const scores = (s.submission_scores ?? []) as Array<{ total_score: number }>;
+          const avg =
+            scores.length > 0
+              ? scores.reduce((a, b) => a + (b.total_score ?? 0), 0) / scores.length
+              : 0;
+          return { id: s.id, title: s.title, team_name: s.team_name, avg };
+        })
+        .sort((a, b) => b.avg - a.avg)
+        .slice(0, 3);
+    }
+  }
+  const alreadyRegistered = registrationStatus === "active";
+  const pendingApproval = registrationStatus === "pending";
+  const canViewMeetingUrl = Boolean(meetingUrl && (alreadyRegistered || staffRole));
 
   return (
     <EventShell staff={staffRole} signedIn={Boolean(user)}>
@@ -128,14 +223,18 @@ export default async function EventDetailPage({
             <ArrowLeft className="h-4 w-4" />
             Back to opportunities
           </Link>
-          <EventDetailActions eventId={event.id} title={event.title} />
+          <EventDetailActions
+            eventId={event.id}
+            title={event.title}
+            initialSaved={user ? isSavedServer : undefined}
+          />
         </div>
 
         {/* Hero Cover */}
         <section className="relative overflow-hidden rounded-3xl border border-line bg-surface">
           <div className="relative aspect-[21/9] min-h-[240px] w-full overflow-hidden">
             <Image
-              src={getEventImage(event.category, event.title)}
+              src={coverImage}
               alt={event.title}
               fill
               unoptimized
@@ -147,6 +246,18 @@ export default async function EventDetailPage({
                 <span className="rounded-full border border-white/20 bg-bg/75 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-ink backdrop-blur-md">
                   {event.category}
                 </span>
+                {rich.event_mode && (
+                  <span className="rounded-full border border-white/20 bg-bg/75 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-ink backdrop-blur-md">
+                    {rich.event_mode}
+                  </span>
+                )}
+                {rich.participation_type && (
+                  <span className="rounded-full border border-white/20 bg-bg/75 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-ink backdrop-blur-md">
+                    {rich.participation_type === "solo"
+                      ? "Solo"
+                      : `Team ${rich.min_team_size ?? 1}–${rich.max_team_size ?? 4}`}
+                  </span>
+                )}
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider backdrop-blur-md ${
                     closed
@@ -166,6 +277,11 @@ export default async function EventDetailPage({
               <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-ink sm:text-5xl">
                 {event.title}
               </h1>
+              {rich.organizer_name && (
+                <p className="mt-2 inline-flex rounded-full border border-line-strong bg-bg/85 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-ink backdrop-blur-md">
+                  Hosted by {rich.organizer_name}
+                </p>
+              )}
             </div>
           </div>
         </section>
@@ -182,6 +298,41 @@ export default async function EventDetailPage({
                 {event.description}
               </p>
             </section>
+
+            {/* Winners Podium */}
+            {topWinners.length > 0 && (
+              <section className="rounded-3xl border border-accent/35 bg-surface p-7 sm:p-8 space-y-5">
+                <div className="flex items-center gap-2">
+                  <Award className="h-5 w-5 text-accent" />
+                  <h2 className="font-display text-2xl font-bold text-ink">
+                    Official Winners Podium
+                  </h2>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  {topWinners.map((w, idx) => (
+                    <div
+                      key={w.id}
+                      className={`rounded-2xl border p-5 ${
+                        idx === 0
+                          ? "border-accent bg-accent/10"
+                          : "border-line bg-bg"
+                      }`}
+                    >
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-accent">
+                        #{idx + 1} Place
+                      </span>
+                      <h3 className="mt-1 font-display text-lg font-bold text-ink">
+                        {w.title}
+                      </h3>
+                      <p className="text-xs text-muted">{w.team_name}</p>
+                      <p className="mt-2 font-mono text-sm font-bold text-ink">
+                        {w.avg.toFixed(1)} / 40
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* Multi-Round Timeline */}
             {Boolean(roundsRes.data?.length) && (
@@ -255,6 +406,72 @@ export default async function EventDetailPage({
                 </div>
               </div>
             </section>
+
+            {/* Prizes, Eligibility & Rules */}
+            {(rich.prize_pool || rich.eligibility || rich.rules || rich.contact_info || canViewMeetingUrl) && (
+              <section className="rounded-3xl border border-line bg-surface p-7 sm:p-8 space-y-5">
+                <h2 className="font-display text-2xl font-bold text-ink">
+                  Event Information &amp; Rules
+                </h2>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {rich.prize_pool && (
+                    <div className="rounded-2xl border border-accent/25 bg-accent/5 p-4">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-accent">
+                        Prize Pool &amp; Rewards
+                      </span>
+                      <p className="mt-1 text-sm font-semibold text-ink">
+                        {rich.prize_pool}
+                      </p>
+                    </div>
+                  )}
+                  {rich.eligibility && (
+                    <div className="rounded-2xl border border-line bg-bg/60 p-4">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted">
+                        Eligibility
+                      </span>
+                      <p className="mt-1 text-sm font-semibold text-ink">
+                        {rich.eligibility}
+                      </p>
+                    </div>
+                  )}
+                  {rich.contact_info && (
+                    <div className="rounded-2xl border border-line bg-bg/60 p-4">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted">
+                        Coordinator Contact
+                      </span>
+                      <p className="mt-1 text-sm font-medium text-ink">
+                        {rich.contact_info}
+                      </p>
+                    </div>
+                  )}
+                  {canViewMeetingUrl && meetingUrl && (
+                    <div className="rounded-2xl border border-line bg-bg/60 p-4">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted">
+                        Meeting Link
+                      </span>
+                      <a
+                        href={meetingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1 block truncate text-sm font-semibold text-accent hover:underline"
+                      >
+                        Join online session
+                      </a>
+                    </div>
+                  )}
+                </div>
+                {rich.rules && (
+                  <div className="rounded-2xl border border-line bg-bg/60 p-5">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted">
+                      Rules &amp; Guidelines
+                    </span>
+                    <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink/90">
+                      {rich.rules}
+                    </p>
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* Perks / Rules */}
             <section className="rounded-3xl border border-line bg-surface p-7 sm:p-8 space-y-4">
@@ -346,11 +563,13 @@ export default async function EventDetailPage({
                 <h3 className="mt-1 font-display text-2xl font-bold text-ink">
                   {alreadyRegistered
                     ? "You're registered"
-                    : closed
-                      ? "Registration closed"
-                      : availableSeats === 0
-                        ? "Waitlist open"
-                        : `${availableSeats} seats left`}
+                    : pendingApproval
+                      ? "Approval pending"
+                      : closed
+                        ? "Registration closed"
+                        : availableSeats === 0
+                          ? "Waitlist open"
+                          : `${availableSeats} seats left`}
                 </h3>
               </div>
 
@@ -366,7 +585,7 @@ export default async function EventDetailPage({
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-bg">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-accent to-emerald-400"
+                    className="h-full rounded-full bg-accent"
                     style={{ width: `${fillPct}%` }}
                   />
                 </div>
@@ -375,9 +594,17 @@ export default async function EventDetailPage({
               {alreadyRegistered ? (
                 <Link
                   href="/my-registrations"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3.5 text-sm font-bold text-bg hover:bg-accent-hover"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3.5 text-sm font-bold text-white hover:bg-accent-hover"
                 >
                   View QR Pass
+                  <ArrowUpRight className="h-4 w-4" />
+                </Link>
+              ) : pendingApproval ? (
+                <Link
+                  href="/my-registrations"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-warning/40 bg-warning/10 px-5 py-3.5 text-sm font-bold text-warning hover:bg-warning/15"
+                >
+                  View Pending Status
                   <ArrowUpRight className="h-4 w-4" />
                 </Link>
               ) : closed ? (
@@ -390,7 +617,7 @@ export default async function EventDetailPage({
               ) : (
                 <Link
                   href={`/register?event=${event.id}`}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3.5 text-sm font-bold text-bg transition-all hover:bg-accent-hover hover:shadow-[0_12px_28px_-10px_rgba(10,10,10,0.08)]"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3.5 text-sm font-bold text-white transition-all hover:bg-accent-hover hover:shadow-[0_12px_28px_-10px_rgba(10,10,10,0.08)]"
                 >
                   {availableSeats === 0 ? "Join Waitlist" : "Register Now"}
                   <ArrowUpRight className="h-4 w-4" />
@@ -428,7 +655,12 @@ export default async function EventDetailPage({
               </div>
 
               <p className="text-center text-xs text-muted">
-                Solo &amp; team registration supported · Free campus entry
+                {rich.participation_type === "solo"
+                  ? "Individual registration"
+                  : rich.participation_type === "team"
+                    ? `Team of ${rich.min_team_size ?? 2}–${rich.max_team_size ?? 4}`
+                    : "Solo & team registration"}{" "}
+                · {Number(rich.registration_fee ?? 0) > 0 ? `₹${rich.registration_fee}` : "Free entry"}
               </p>
             </div>
           </aside>

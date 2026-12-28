@@ -5,7 +5,6 @@ import {
   BookOpen,
   CalendarClock,
   Code2,
-  Compass,
   HelpCircle,
   Layers,
   Music2,
@@ -16,15 +15,14 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { eventDate, eventFields } from "@/lib/events";
+import { safeHttpUrl } from "@/lib/security";
 import { EventShell } from "@/app/components/EventShell";
-import { EventCard } from "@/app/components/ui/EventCard";
 import { StatCard } from "@/app/components/ui/StatCard";
 import { SectionHeader } from "@/app/components/ui/SectionHeader";
-import {
-  HeroEntrance,
-  StaggerContainer,
-  StaggerItem,
-} from "@/app/components/ui/MotionPrimitives";
+import { LazyEventGrid } from "@/app/components/ui/LazyEventGrid";
+import { SortDropdown } from "@/app/components/ui/SortDropdown";
+import { HubMascot } from "@/app/components/ui/HubMascot";
+import { HeroEntrance } from "@/app/components/ui/MotionPrimitives";
 
 function getEventImage(category: string, title: string) {
   const value = `${category} ${title}`.toLowerCase();
@@ -178,10 +176,22 @@ async function Events({
           .eq("status", "visible")
       : Promise.resolve(null);
 
-  const [staffResult, feedbackResult] = await Promise.all([
+  const bannersPromise =
+    eventIds.length > 0
+      ? supabase.from("events").select("id, banner_url").in("id", eventIds)
+      : Promise.resolve(null);
+
+  const [staffResult, feedbackResult, bannersResult] = await Promise.all([
     staffPromise,
     feedbackPromise,
+    bannersPromise,
   ]);
+
+  const bannerMap = new Map<string, string>();
+  for (const row of bannersResult?.data ?? []) {
+    const safe = safeHttpUrl(row.banner_url ?? "");
+    if (safe) bannerMap.set(row.id, safe);
+  }
 
   let staffRole: string | undefined;
   if (staffResult?.error) {
@@ -273,7 +283,7 @@ async function Events({
       <div className="space-y-12">
         {/* HERO BANNER */}
         <HeroEntrance>
-          <section className="relative overflow-hidden rounded-2xl border border-ink/15 bg-surface p-8 sm:p-12">
+          <section className="relative overflow-hidden rounded-2xl border border-ink/15 bg-surface/75 backdrop-blur-[2px] p-8 sm:p-12">
             <div className="bg-grid-pattern pointer-events-none absolute inset-0 opacity-60 [mask-image:linear-gradient(to_left,#000,transparent_75%)]" />
 
             <div className="relative flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
@@ -298,7 +308,7 @@ async function Events({
                 <div className="mt-7 flex flex-wrap items-center gap-3">
                   <a
                     href="#events"
-                    className="group inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg transition-all hover:bg-accent-hover hover:shadow-[0_12px_28px_-10px_rgba(10,10,10,0.08)]"
+                    className="group inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white transition-all hover:bg-accent-hover hover:shadow-[0_12px_28px_-10px_rgba(10,10,10,0.08)]"
                   >
                     Browse opportunities
                     <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -319,10 +329,8 @@ async function Events({
                 </div>
               </div>
 
-              <div className="hidden items-center gap-4 lg:flex">
-                <div className="flex h-28 w-28 items-center justify-center rounded-full border border-dashed border-accent/40 bg-accent/5 text-accent">
-                  <Compass className="h-12 w-12 stroke-[1.5]" />
-                </div>
+              <div className="hidden items-center lg:flex">
+                <HubMascot />
               </div>
             </div>
           </section>
@@ -373,7 +381,7 @@ async function Events({
                   href={buildDashboardHref({ past: false, type, q, sort })}
                   aria-current={!past ? "page" : undefined}
                   className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
-                    !past ? "bg-accent text-bg" : "text-muted hover:text-ink"
+                    !past ? "bg-accent text-white" : "text-muted hover:text-ink"
                   }`}
                 >
                   Upcoming
@@ -382,7 +390,7 @@ async function Events({
                   href={buildDashboardHref({ past: true, type, q, sort })}
                   aria-current={past ? "page" : undefined}
                   className={`rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
-                    past ? "bg-accent text-bg" : "text-muted hover:text-ink"
+                    past ? "bg-accent text-white" : "text-muted hover:text-ink"
                   }`}
                 >
                   Past
@@ -411,20 +419,11 @@ async function Events({
               />
             </div>
 
-            <select
-              name="sort"
-              defaultValue={sort}
-              aria-label="Sort events"
-              className="rounded-xl border border-line-strong bg-bg px-4 py-2.5 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-            >
-              <option value="soonest">Sort: Soonest first</option>
-              <option value="latest">Sort: Latest first</option>
-              <option value="rated">Sort: Highest rated</option>
-            </select>
+            <SortDropdown value={sort} past={past} type={type} q={q} />
 
             <button
               type="submit"
-              className="rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-bg transition-colors hover:bg-accent-hover"
+              className="rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-accent-hover"
             >
               Search
             </button>
@@ -484,8 +483,9 @@ async function Events({
               )}
             </div>
           ) : (
-            <StaggerContainer className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {filteredEvents.map((event) => {
+            <LazyEventGrid
+              batchSize={6}
+              events={filteredEvents.map((event) => {
                 const closed =
                   past ||
                   Date.parse(event.registration_deadline) <= now.getTime();
@@ -495,29 +495,25 @@ async function Events({
                     72 * 60 * 60 * 1000;
                 const summary = feedbackSummary.get(event.id);
 
-                return (
-                  <StaggerItem key={event.id}>
-                    <EventCard
-                      id={event.id}
-                      title={event.title}
-                      category={event.category}
-                      description={event.description}
-                      venue={event.venue}
-                      dateLabel={eventDate(event.starts_at)}
-                      image={getEventImage(event.category, event.title)}
-                      closed={closed}
-                      closingSoon={closingSoon}
-                      capacity={event.capacity}
-                      rating={
-                        summary
-                          ? { average: summary.average, count: summary.count }
-                          : undefined
-                      }
-                    />
-                  </StaggerItem>
-                );
+                return {
+                  id: event.id,
+                  title: event.title,
+                  category: event.category,
+                  description: event.description,
+                  venue: event.venue,
+                  dateLabel: eventDate(event.starts_at),
+                  image:
+                    bannerMap.get(event.id) ||
+                    getEventImage(event.category, event.title),
+                  closed,
+                  closingSoon,
+                  capacity: event.capacity,
+                  rating: summary
+                    ? { average: summary.average, count: summary.count }
+                    : undefined,
+                };
               })}
-            </StaggerContainer>
+            />
           )}
         </section>
 

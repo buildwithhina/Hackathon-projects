@@ -6,6 +6,7 @@ type EventNotification = {
   message: string;
   type?: "info" | "success" | "warning" | "event";
   link?: string;
+  includePending?: boolean;
 };
 
 export async function notifyEventRegistrants({
@@ -14,15 +15,18 @@ export async function notifyEventRegistrants({
   message,
   type = "event",
   link = "/my-registrations",
+  includePending = false,
 }: EventNotification) {
   const admin = createAdminClient();
+
+  const statuses = includePending ? ["active", "pending"] : ["active"];
 
   const { data: registrations, error: registrationError } =
     await admin
       .from("registrations")
       .select("user_id")
       .eq("event_id", eventId)
-      .is("cancelled_at", null)
+      .in("status", statuses)
       .not("user_id", "is", null);
 
   if (registrationError) {

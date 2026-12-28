@@ -21,24 +21,26 @@ export function StatCard({
         : "border-accent/25 bg-accent/10 text-accent";
 
   return (
-    <article className="group relative overflow-hidden rounded-2xl border border-line bg-surface/80 p-6 transition-all duration-300 hover:-translate-y-1 hover:border-line-strong hover:bg-surface-elevated">
+    <article className="group relative overflow-hidden rounded-xl border border-line bg-bg p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-ink hover:shadow-[6px_6px_0px_0px_rgba(10,10,10,0.06)]">
+      <div className="absolute inset-x-0 top-0 h-[2px] bg-accent opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
       <div className="flex items-start justify-between gap-4">
         <div
-          className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-transform duration-300 group-hover:scale-105 ${toneClasses}`}
+          className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-transform duration-200 group-hover:scale-105 ${toneClasses}`}
         >
           {icon}
         </div>
-        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
+        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
           {caption}
         </span>
       </div>
       <div className="mt-5">
-        <p className="text-sm font-medium text-muted">{label}</p>
-        <p className="mt-1 font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+        <p className="text-xs font-medium uppercase tracking-wide text-muted">
+          {label}
+        </p>
+        <p className="tabular-nums mt-1 font-display text-3xl font-black tracking-tight text-ink sm:text-4xl">
           {value}
         </p>
       </div>
-      <div className="pointer-events-none absolute -right-10 -bottom-10 h-28 w-28 rounded-full bg-accent/5 blur-2xl transition-opacity duration-300 group-hover:bg-accent/10" />
     </article>
   );
 }

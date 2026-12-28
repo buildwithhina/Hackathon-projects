@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Users } from "lucide-react";
+import { ArrowLeft, Trash2, Users } from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
 import { SectionHeader } from "@/app/components/ui/SectionHeader";
 import { uuid } from "@/lib/events";
 import { createClient } from "@/lib/supabase/server";
 import { TeamFinderForm } from "./TeamFinderForm";
+import { deleteTeamPost } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export default async function TeamFinderPage({
       supabase.auth.getUser(),
       supabase
         .from("team_finder_posts")
-        .select("id,display_name,role_needed,skills,message,created_at")
+        .select("id,user_id,display_name,role_needed,skills,message,created_at")
         .eq("event_id", id)
         .order("created_at", { ascending: false }),
     ]);
@@ -53,7 +54,10 @@ export default async function TeamFinderPage({
           <TeamFinderForm eventId={event.id} />
         ) : (
           <div className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
-            <Link href={`/login?next=/events/${event.id}/team-finder`} className="font-semibold text-accent hover:underline">
+            <Link
+              href={`/login?next=/events/${event.id}/team-finder`}
+              className="font-semibold text-accent hover:underline"
+            >
               Sign in
             </Link>{" "}
             to post on the Team Finder board.
@@ -77,38 +81,54 @@ export default async function TeamFinderPage({
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
-            {posts.map((post) => (
-              <article
-                key={post.id}
-                className="rounded-2xl border border-line bg-surface p-6 space-y-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <strong className="font-display text-lg font-bold text-ink">
-                    {post.display_name}
-                  </strong>
-                  <span className="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-accent">
-                    {post.role_needed}
-                  </span>
-                </div>
-                <p className="text-sm text-muted">{post.message}</p>
-                {post.skills && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {post.skills
-                      .split(",")
-                      .map((s: string) => s.trim())
-                      .filter(Boolean)
-                      .map((skill: string) => (
-                        <span
-                          key={skill}
-                          className="rounded-full border border-line-strong bg-bg px-2.5 py-0.5 text-[11px] text-ink/90"
-                        >
-                          {skill}
-                        </span>
-                      ))}
+            {posts.map((post) => {
+              const isOwner = authData.user?.id === post.user_id;
+              return (
+                <article
+                  key={post.id}
+                  className="rounded-2xl border border-line bg-surface p-6 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <strong className="font-display text-lg font-bold text-ink">
+                      {post.display_name}
+                    </strong>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-accent">
+                        {post.role_needed}
+                      </span>
+                      {isOwner && (
+                        <form action={deleteTeamPost.bind(null, post.id, event.id)}>
+                          <button
+                            type="submit"
+                            aria-label="Delete post"
+                            className="rounded-lg border border-line-strong bg-bg p-1.5 text-muted hover:border-danger hover:text-danger"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </form>
+                      )}
+                    </div>
                   </div>
-                )}
-              </article>
-            ))}
+                  <p className="text-sm text-muted">{post.message}</p>
+                  {post.skills && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {post.skills
+                        .split(",")
+                        .map((s: string) => s.trim())
+                        .filter(Boolean)
+                        .map((skill: string) => (
+                          <span
+                            key={skill}
+                            className="rounded-full border border-line-strong bg-bg px-2.5 py-0.5 text-[11px] text-ink/90"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
         )}
       </div>

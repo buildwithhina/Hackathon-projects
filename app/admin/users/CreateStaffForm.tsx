@@ -93,7 +93,7 @@ export function CreateStaffForm() {
         <button
           type="submit"
           disabled={pending}
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-bg hover:bg-accent-hover disabled:opacity-55"
+          className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-55"
         >
           <UserPlus className="h-4 w-4" />
           {pending ? "Creating..." : "Create Account"}

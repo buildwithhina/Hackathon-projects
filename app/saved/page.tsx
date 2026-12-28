@@ -1,7 +1,9 @@
 import { EventShell } from "@/app/components/EventShell";
 import { SectionHeader } from "@/app/components/ui/SectionHeader";
 import { eventDate, eventFields } from "@/lib/events";
+import { safeHttpUrl } from "@/lib/security";
 import { createClient } from "@/lib/supabase/server";
+import { getSavedEventIds } from "./actions";
 import { SavedEventsClient } from "./SavedEventsClient";
 
 export const dynamic = "force-dynamic";
@@ -38,11 +40,24 @@ export default async function SavedPage() {
     staffRole = staff?.role;
   }
 
+  const eventIds = (events ?? []).map((e) => e.id);
+  const { data: bannerRows } =
+    eventIds.length > 0
+      ? await supabase.from("events").select("id, banner_url").in("id", eventIds)
+      : { data: null };
+  const bannerMap = new Map<string, string>();
+  for (const row of bannerRows ?? []) {
+    const safe = safeHttpUrl(row.banner_url ?? "");
+    if (safe) bannerMap.set(row.id, safe);
+  }
+
   const mapped = (events ?? []).map((event) => ({
     ...event,
-    image: getEventImage(event.category, event.title),
+    image: bannerMap.get(event.id) || getEventImage(event.category, event.title),
     dateLabel: eventDate(event.starts_at),
   }));
+
+  const serverSavedIds = user ? await getSavedEventIds() : [];
 
   return (
     <EventShell staff={staffRole} signedIn={Boolean(user)}>
@@ -53,7 +68,7 @@ export default async function SavedPage() {
           accent="events"
           description="Opportunities you've bookmarked, sorted by upcoming registration deadline."
         />
-        <SavedEventsClient events={mapped} />
+        <SavedEventsClient events={mapped} serverSavedIds={serverSavedIds} />
       </div>
     </EventShell>
   );

@@ -20,7 +20,7 @@ export function CertificateControls({ eventId }: { eventId: string }) {
         <button
           type="submit"
           disabled={pending}
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg transition-all hover:bg-accent-hover disabled:opacity-55"
+          className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white transition-all hover:bg-accent-hover disabled:opacity-55"
         >
           <Award className="h-4 w-4" />
           {pending ? "Issuing certificates..." : "Issue Certificates"}

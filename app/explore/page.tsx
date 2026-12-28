@@ -13,13 +13,10 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { eventDate, eventFields } from "@/lib/events";
+import { safeHttpUrl } from "@/lib/security";
 import { EventShell } from "@/app/components/EventShell";
-import { EventCard } from "@/app/components/ui/EventCard";
 import { SectionHeader } from "@/app/components/ui/SectionHeader";
-import {
-  StaggerContainer,
-  StaggerItem,
-} from "@/app/components/ui/MotionPrimitives";
+import { LazyEventGrid } from "@/app/components/ui/LazyEventGrid";
 
 export const dynamic = "force-dynamic";
 
@@ -90,6 +87,17 @@ async function ExploreContent({
   ]);
 
   const user = authData.user;
+  const eventIds = (events ?? []).map((e) => e.id);
+  const { data: bannerRows } =
+    eventIds.length > 0
+      ? await supabase.from("events").select("id, banner_url").in("id", eventIds)
+      : { data: null };
+  const bannerMap = new Map<string, string>();
+  for (const row of bannerRows ?? []) {
+    const safe = safeHttpUrl(row.banner_url ?? "");
+    if (safe) bannerMap.set(row.id, safe);
+  }
+
   let staffRole: string | undefined;
   if (user) {
     const { data: staff } = await supabase
@@ -124,7 +132,7 @@ async function ExploreContent({
           action={
             <Link
               href={user ? "/dashboard" : "/signup"}
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-bg hover:bg-accent-hover"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-hover"
             >
               {user ? "Go to Dashboard" : "Create Account"}
               <ArrowUpRight className="h-4 w-4" />
@@ -150,7 +158,7 @@ async function ExploreContent({
           </div>
           <button
             type="submit"
-            className="rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-bg hover:bg-accent-hover"
+            className="rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-white hover:bg-accent-hover"
           >
             Search
           </button>
@@ -202,8 +210,9 @@ async function ExploreContent({
             </p>
           </div>
         ) : (
-          <StaggerContainer className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((event) => {
+          <LazyEventGrid
+            batchSize={6}
+            events={filtered.map((event) => {
               const closed =
                 Date.parse(event.registration_deadline) <= now.getTime();
               const closingSoon =
@@ -211,24 +220,22 @@ async function ExploreContent({
                 Date.parse(event.registration_deadline) - now.getTime() <
                   72 * 60 * 60 * 1000;
 
-              return (
-                <StaggerItem key={event.id}>
-                  <EventCard
-                    id={event.id}
-                    title={event.title}
-                    category={event.category}
-                    description={event.description}
-                    venue={event.venue}
-                    dateLabel={eventDate(event.starts_at)}
-                    image={getEventImage(event.category, event.title)}
-                    closed={closed}
-                    closingSoon={closingSoon}
-                    capacity={event.capacity}
-                  />
-                </StaggerItem>
-              );
+              return {
+                id: event.id,
+                title: event.title,
+                category: event.category,
+                description: event.description,
+                venue: event.venue,
+                dateLabel: eventDate(event.starts_at),
+                image:
+                  bannerMap.get(event.id) ||
+                  getEventImage(event.category, event.title),
+                closed,
+                closingSoon,
+                capacity: event.capacity,
+              };
             })}
-          </StaggerContainer>
+          />
         )}
       </div>
     </EventShell>

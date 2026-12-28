@@ -60,11 +60,9 @@ export default function ForgotPasswordPage() {
       setMessage(
         "Password reset link sent! Please check your email inbox."
       );
-    } catch (error) {
+    } catch {
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Could not send reset link. Please try again."
+        "Could not send reset link right now. Please check your email address and try again later."
       );
     } finally {
       setBusy(false);
@@ -96,12 +94,8 @@ export default function ForgotPasswordPage() {
       await auth.signOut({ scope: "local" });
       router.replace("/login?message=password-updated");
       router.refresh();
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Could not update password. Please try again."
-      );
+    } catch {
+      setMessage("Could not update password. Your reset link may have expired.");
     } finally {
       setBusy(false);
     }
@@ -171,7 +165,7 @@ export default function ForgotPasswordPage() {
 
                 <button
                   type="submit"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3.5 text-sm font-bold text-bg hover:bg-accent-hover disabled:opacity-55"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3.5 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-55"
                 >
                   {busy ? "Updating..." : "Update password"}
                   {!busy && <ArrowUpRight className="h-4 w-4" />}
@@ -198,7 +192,7 @@ export default function ForgotPasswordPage() {
 
                 <button
                   type="submit"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3.5 text-sm font-bold text-bg hover:bg-accent-hover disabled:opacity-55"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3.5 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-55"
                 >
                   {busy ? "Sending..." : "Send reset link"}
                   {!busy && <ArrowUpRight className="h-4 w-4" />}

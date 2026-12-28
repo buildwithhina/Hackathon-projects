@@ -52,7 +52,7 @@ export function BadgesGrid({
             <div
               className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
                 badge.unlocked
-                  ? "border-accent/40 bg-accent text-bg"
+                  ? "border-accent/40 bg-accent text-white"
                   : "border-line-strong bg-surface text-muted"
               }`}
             >

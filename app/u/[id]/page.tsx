@@ -3,10 +3,34 @@ import { notFound } from "next/navigation";
 import { ArrowUpRight, Award, GraduationCap, ShieldCheck } from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
 import { BadgesGrid } from "@/app/components/ui/BadgesGrid";
-import { eventDate, uuid } from "@/lib/events";
+import { eventDate, normalizeRelation, uuid } from "@/lib/events";
+import { safeHttpUrl } from "@/lib/security";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  if (!uuid.test(id)) return { title: "Portfolio | EventHub" };
+  const admin = createAdminClient();
+  const { data } = await admin.auth.admin.getUserById(id);
+  const name =
+    (data?.user?.user_metadata as Record<string, string | undefined> | undefined)
+      ?.full_name || "EventHub Student";
+  return {
+    title: `${name} — Verified Portfolio | EventHub`,
+    description: `Verified EventHub certificates, achievement badges, and campus event portfolio for ${name}.`,
+    openGraph: {
+      title: `${name} | EventHub Portfolio`,
+      description: `View verified certificates and badges earned by ${name} on EventHub.`,
+      type: "profile",
+    },
+  };
+}
 
 export default async function PublicPortfolioPage({
   params,
@@ -47,6 +71,9 @@ export default async function PublicPortfolioPage({
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+
+  const githubUrl = safeHttpUrl(meta.github ?? "");
+  const linkedinUrl = safeHttpUrl(meta.linkedin ?? "");
 
   return (
     <EventShell>
@@ -91,9 +118,9 @@ export default async function PublicPortfolioPage({
           )}
 
           <div className="flex flex-wrap gap-3">
-            {meta.github && (
+            {githubUrl && (
               <a
-                href={meta.github}
+                href={githubUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-xl border border-line-strong bg-surface-elevated px-4 py-2 text-xs font-semibold text-ink hover:border-accent/50 hover:text-accent"
@@ -101,9 +128,9 @@ export default async function PublicPortfolioPage({
                 GitHub <ArrowUpRight className="h-3.5 w-3.5" />
               </a>
             )}
-            {meta.linkedin && (
+            {linkedinUrl && (
               <a
-                href={meta.linkedin}
+                href={linkedinUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-xl border border-line-strong bg-surface-elevated px-4 py-2 text-xs font-semibold text-ink hover:border-accent/50 hover:text-accent"
@@ -136,9 +163,12 @@ export default async function PublicPortfolioPage({
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
               {certificates.map((cert) => {
-                const event = cert.events as unknown as {
-                  title: string;
-                } | null;
+                const event = normalizeRelation(
+                  cert.events as unknown as
+                    | { title: string }
+                    | { title: string }[]
+                    | null
+                );
                 return (
                   <Link
                     key={cert.id}

@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { eventDate } from "@/lib/events";
 import { CertificateDownload } from "./CertificateDownload";
 import { CopyCertificateCode } from "./CopyCertificateCode";
+import { LinkedInShareButton } from "./LinkedInShareButton";
 
 type Certificate = {
   certificate_code: string;
@@ -112,6 +113,11 @@ export default async function VerifyCertificatePage({
                   issuedAt={certificate.issued_at}
                 />
                 <CopyCertificateCode code={certificate.certificate_code} />
+                <LinkedInShareButton
+                  title={certificate.event_title}
+                  code={certificate.certificate_code}
+                  issuedAt={certificate.issued_at}
+                />
               </div>
             </div>
           ) : (

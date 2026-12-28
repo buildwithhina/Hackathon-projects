@@ -8,6 +8,7 @@ type Props = {
   eventId: string;
   email: string;
   name: string;
+  minMembers?: number;
   maxMembers: number;
   waitlist?: boolean;
 };
@@ -16,6 +17,7 @@ export function TeamForm({
   eventId,
   email,
   name,
+  minMembers = 1,
   maxMembers,
   waitlist = false,
 }: Props) {
@@ -23,9 +25,12 @@ export function TeamForm({
     ? joinWaitlist.bind(null, eventId)
     : registerTeam.bind(null, eventId);
 
+  const initialCount = Math.min(maxMembers, Math.max(1, minMembers));
   const [message, formAction, pending] = useActionState(action, "");
-  const [members, setMembers] = useState([0]);
-  const [nextMember, setNextMember] = useState(1);
+  const [members, setMembers] = useState(() =>
+    Array.from({ length: initialCount }, (_, i) => i)
+  );
+  const [nextMember, setNextMember] = useState(initialCount);
 
   function addMember() {
     if (pending || members.length >= maxMembers) return;
@@ -35,7 +40,7 @@ export function TeamForm({
   }
 
   function removeMember(id: number) {
-    if (pending || members.length <= 1) return;
+    if (pending || members.length <= Math.max(1, minMembers)) return;
 
     setMembers((current) => current.filter((member) => member !== id));
   }
@@ -86,7 +91,7 @@ export function TeamForm({
                 Attendee {index + 1}
               </strong>
 
-              {members.length > 1 && (
+              {members.length > Math.max(1, minMembers) && (
                 <button
                   type="button"
                   onClick={() => removeMember(member)}
@@ -162,12 +167,13 @@ export function TeamForm({
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
         <p className="text-xs text-muted">
           {members.length} attendee{members.length === 1 ? "" : "s"} added
-          {waitlist ? " · Maximum 20 attendees" : ""}
+          {minMembers > 1 ? ` · Min ${minMembers}` : ""}
+          {maxMembers ? ` · Max ${maxMembers}` : ""}
         </p>
         <button
           type="submit"
           disabled={pending}
-          className="inline-flex items-center justify-center rounded-xl bg-accent px-6 py-3.5 text-sm font-bold text-bg transition-all hover:bg-accent-hover disabled:opacity-55"
+          className="inline-flex items-center justify-center rounded-xl bg-accent px-6 py-3.5 text-sm font-bold text-white transition-all hover:bg-accent-hover disabled:opacity-55"
         >
           {pending
             ? "Please wait..."

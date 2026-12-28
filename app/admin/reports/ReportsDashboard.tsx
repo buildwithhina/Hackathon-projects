@@ -1,7 +1,10 @@
-
 "use client";
 
 import { useMemo, useState } from "react";
+import { Download } from "lucide-react";
+import { csvSafeCell } from "@/lib/security";
+import { SwissSelect } from "@/app/components/ui/SwissSelect";
+import { ReportsCharts } from "./ReportsCharts";
 
 type ReportMember = {
   id: string;
@@ -76,59 +79,60 @@ function formatDate(value: string | null) {
   );
 }
 
+function toIstDateKey(iso: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
+}
+
+function getRegistrationLabel(registration: ReportRegistration) {
+  if (registration.status === "pending") return "Pending";
+  if (registration.status === "rejected") return "Rejected";
+  if (registration.status === "active" && !registration.cancelled_at) {
+    return "Active";
+  }
+  return "Cancelled";
+}
+
 function isActive(registration: ReportRegistration) {
-  return (
-    registration.status === "active" &&
-    !registration.cancelled_at
-  );
+  return registration.status === "active" && !registration.cancelled_at;
 }
 
 function getAttendanceStatus(member: ReportMember) {
   if (member.status !== "active") return "Inactive";
-
   if (member.checked_in_at) return "Checked-in";
-
   if (member.manual_absence) return "Absent";
-
   return "Pending";
 }
 
 function downloadCsv(
   filename: string,
   headers: string[],
-  rows: string[][]
+  rows: (string | number)[][]
 ) {
-  const escapeCsv = (value: string) =>
-    `"${String(value ?? "").replace(/"/g, '""')}"`;
-
   const csv = [
-    headers.map(escapeCsv).join(","),
-    ...rows.map((row) => row.map(escapeCsv).join(",")),
+    headers.map(csvSafeCell).join(","),
+    ...rows.map((row) => row.map(csvSafeCell).join(",")),
   ].join("\r\n");
 
-  const blob = new Blob(
-    ["\uFEFF" + csv],
-    { type: "text/csv;charset=utf-8;" }
-  );
+  const blob = new Blob(["\uFEFF" + csv], {
+    type: "text/csv;charset=utf-8;",
+  });
 
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
-
   anchor.href = url;
   anchor.download = filename;
-
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-
   URL.revokeObjectURL(url);
 }
 
-export function ReportsDashboard({
-  registrations,
-  feedback,
-  events,
-}: Props) {
+export function ReportsDashboard({ registrations, feedback, events }: Props) {
   const [report, setReport] = useState<ReportType>("registrations");
   const [eventFilter, setEventFilter] = useState("all");
   const [fromDate, setFromDate] = useState("");
@@ -142,17 +146,16 @@ export function ReportsDashboard({
   const activeMembers = useMemo(
     () =>
       activeRegistrations.flatMap((registration) =>
-        (registration.team_members ?? []).filter(
-          (member) => member.status === "active"
-        ).map((member) => ({
-          ...member,
-          event_id: registration.event_id,
-          event_title:
-            registration.events?.title ?? "Unknown event",
-          team_name: registration.team_name,
-          registration_id: registration.id,
-          registered_at: registration.created_at,
-        }))
+        (registration.team_members ?? [])
+          .filter((member) => member.status === "active")
+          .map((member) => ({
+            ...member,
+            event_id: registration.event_id,
+            event_title: registration.events?.title ?? "Unknown event",
+            team_name: registration.team_name,
+            registration_id: registration.id,
+            registered_at: registration.created_at,
+          }))
       ),
     [activeRegistrations]
   );
@@ -161,15 +164,13 @@ export function ReportsDashboard({
     () =>
       registrations.filter((registration) => {
         const matchesEvent =
-          eventFilter === "all" ||
-          registration.event_id === eventFilter;
-
-        const date = registration.created_at.slice(0, 10);
-
-        const matchesFrom = !fromDate || date >= fromDate;
-        const matchesTo = !toDate || date <= toDate;
-
-        return matchesEvent && matchesFrom && matchesTo;
+          eventFilter === "all" || registration.event_id === eventFilter;
+        const date = toIstDateKey(registration.created_at);
+        return (
+          matchesEvent &&
+          (!fromDate || date >= fromDate) &&
+          (!toDate || date <= toDate)
+        );
       }),
     [registrations, eventFilter, fromDate, toDate]
   );
@@ -178,15 +179,13 @@ export function ReportsDashboard({
     () =>
       activeMembers.filter((member) => {
         const matchesEvent =
-          eventFilter === "all" ||
-          member.event_id === eventFilter;
-
-        const date = member.registered_at.slice(0, 10);
-
-        const matchesFrom = !fromDate || date >= fromDate;
-        const matchesTo = !toDate || date <= toDate;
-
-        return matchesEvent && matchesFrom && matchesTo;
+          eventFilter === "all" || member.event_id === eventFilter;
+        const date = toIstDateKey(member.registered_at);
+        return (
+          matchesEvent &&
+          (!fromDate || date >= fromDate) &&
+          (!toDate || date <= toDate)
+        );
       }),
     [activeMembers, eventFilter, fromDate, toDate]
   );
@@ -195,41 +194,30 @@ export function ReportsDashboard({
     () =>
       feedback.filter((item) => {
         const matchesEvent =
-          eventFilter === "all" ||
-          item.event_id === eventFilter;
-
-        const date = item.created_at.slice(0, 10);
-
-        const matchesFrom = !fromDate || date >= fromDate;
-        const matchesTo = !toDate || date <= toDate;
-
-        return matchesEvent && matchesFrom && matchesTo;
+          eventFilter === "all" || item.event_id === eventFilter;
+        const date = toIstDateKey(item.created_at);
+        return (
+          matchesEvent &&
+          (!fromDate || date >= fromDate) &&
+          (!toDate || date <= toDate)
+        );
       }),
     [feedback, eventFilter, fromDate, toDate]
   );
 
   const attendanceStats = useMemo(() => {
-    const eventMembers = filteredMembers;
-
     return events
-      .filter(
-        (event) =>
-          eventFilter === "all" || event.id === eventFilter
-      )
+      .filter((event) => eventFilter === "all" || event.id === eventFilter)
       .map((event) => {
-        const members = eventMembers.filter(
+        const members = filteredMembers.filter(
           (member) => member.event_id === event.id
         );
-
-        const checkedIn = members.filter(
-          (member) => Boolean(member.checked_in_at)
+        const checkedIn = members.filter((member) =>
+          Boolean(member.checked_in_at)
         ).length;
-
         const absent = members.filter(
-          (member) => member.manual_absence &&
-            !member.checked_in_at
+          (member) => member.manual_absence && !member.checked_in_at
         ).length;
-
         const pending = members.length - checkedIn - absent;
 
         return {
@@ -248,99 +236,113 @@ export function ReportsDashboard({
   }, [events, filteredMembers, eventFilter]);
 
   const summary = useMemo(() => {
-    const checkedIn = filteredMembers.filter(
-      (member) => Boolean(member.checked_in_at)
+    const checkedIn = filteredMembers.filter((member) =>
+      Boolean(member.checked_in_at)
     ).length;
-
     const absent = filteredMembers.filter(
-      (member) =>
-        member.manual_absence && !member.checked_in_at
+      (member) => member.manual_absence && !member.checked_in_at
     ).length;
-
     const visibleFeedback = filteredFeedback.filter(
       (item) => item.status === "visible"
     );
-
     const averageRating = visibleFeedback.length
       ? (
-          visibleFeedback.reduce(
-            (sum, item) => sum + item.rating,
-            0
-          ) / visibleFeedback.length
+          visibleFeedback.reduce((sum, item) => sum + item.rating, 0) /
+          visibleFeedback.length
         ).toFixed(1)
       : "—";
 
     return {
       registrations: filteredRegistrations.length,
       active: filteredRegistrations.filter(isActive).length,
-      cancelled: filteredRegistrations.filter(
-        (item) => !isActive(item)
-      ).length,
       participants: filteredMembers.length,
       checkedIn,
-      absent,
       pending: filteredMembers.length - checkedIn - absent,
-      feedback: filteredFeedback.length,
       averageRating,
     };
-  }, [
-    filteredRegistrations,
-    filteredMembers,
-    filteredFeedback,
-  ]);
+  }, [filteredRegistrations, filteredMembers, filteredFeedback]);
 
-  const registrationRows: TableRow[] = filteredRegistrations.map(
-    (item) => ({
-      team: item.team_name,
-      event: item.events?.title ?? "Unknown event",
-      leader: item.leader_name ?? "—",
-      email: item.leader_email ?? "—",
-      phone: item.leader_phone ?? "—",
-      participants: (item.team_members ?? []).filter(
-        (member) => member.status === "active"
-      ).length,
-      status: isActive(item) ? "Active" : "Cancelled",
-      registered: formatDate(item.created_at),
-    })
-  );
+  const registrationRows: TableRow[] = filteredRegistrations.map((item) => ({
+    team: item.team_name,
+    event: item.events?.title ?? "Unknown event",
+    leader: item.leader_name ?? "—",
+    email: item.leader_email ?? "—",
+    phone: item.leader_phone ?? "—",
+    participants: (item.team_members ?? []).filter(
+      (member) => member.status !== "cancelled"
+    ).length,
+    status: getRegistrationLabel(item),
+    registered: formatDate(item.created_at),
+  }));
 
-  const participantRows: TableRow[] = filteredMembers.map(
-    (member) => ({
-      name: member.name,
-      email: member.email,
-      event: member.event_title,
-      team: member.team_name,
-      department: member.department ?? "—",
-      year: member.year ?? "—",
-      role: member.is_leader ? "Team Leader" : "Member",
-      attendance: getAttendanceStatus(member),
-      registered: formatDate(member.registered_at),
-    })
-  );
+  const participantRows: TableRow[] = filteredMembers.map((member) => ({
+    name: member.name,
+    email: member.email,
+    event: member.event_title,
+    team: member.team_name,
+    department: member.department ?? "—",
+    year: member.year ?? "—",
+    role: member.is_leader ? "Team Leader" : "Member",
+    attendance: getAttendanceStatus(member),
+    registered: formatDate(member.registered_at),
+  }));
 
-  const attendanceRows: TableRow[] = attendanceStats.map(
-    (item) => ({
-      event: item.title,
-      participants: item.participants,
-      checkedIn: item.checkedIn,
-      absent: item.absent,
-      pending: item.pending,
-      percentage: `${item.percentage}%`,
-    })
-  );
+  const attendanceRows: TableRow[] = attendanceStats.map((item) => ({
+    event: item.title,
+    participants: item.participants,
+    checkedIn: item.checkedIn,
+    absent: item.absent,
+    pending: item.pending,
+    percentage: `${item.percentage}%`,
+  }));
 
-  const feedbackRows: TableRow[] = filteredFeedback.map(
-    (item) => ({
-      event: item.events?.title ?? "Unknown event",
-      rating: `${item.rating}/5`,
-      review: item.review,
-      reviewer:
-        item.show_name && item.display_name
-          ? item.display_name
-          : "Anonymous",
-      visibility: item.status,
-      submitted: formatDate(item.created_at),
-    })
+  const feedbackRows: TableRow[] = filteredFeedback.map((item) => ({
+    event: item.events?.title ?? "Unknown event",
+    rating: `${item.rating}/5`,
+    review: item.review,
+    reviewer:
+      item.show_name && item.display_name ? item.display_name : "Anonymous",
+    visibility: item.status,
+    submitted: formatDate(item.created_at),
+  }));
+
+  const registrationTrend = useMemo(() => {
+    const counts = new Map<string, number>();
+    const days: { key: string; label: string }[] = [];
+    const now = new Date();
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * 86400000);
+      const key = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(d);
+      const label = new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "numeric",
+        month: "short",
+      }).format(d);
+      days.push({ key, label });
+      counts.set(key, 0);
+    }
+    for (const r of filteredRegistrations) {
+      const k = toIstDateKey(r.created_at);
+      if (counts.has(k)) counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    return days.map((d) => ({ label: d.label, count: counts.get(d.key) ?? 0 }));
+  }, [filteredRegistrations]);
+
+  const attendanceBars = useMemo(
+    () =>
+      [...attendanceStats]
+        .sort((a, b) => b.percentage - a.percentage)
+        .map((e) => ({
+          label: e.title,
+          value: e.checkedIn,
+          pct: e.percentage,
+        })),
+    [attendanceStats]
   );
 
   const reportData: Record<
@@ -375,226 +377,197 @@ export function ReportsDashboard({
     : [];
 
   function exportReport() {
-    const headers = columns.map((column) =>
-      column.charAt(0).toUpperCase() + column.slice(1)
+    const headers = columns.map(
+      (column) => column.charAt(0).toUpperCase() + column.slice(1)
     );
-
     const rows = currentReport.rows.map((row) =>
-      columns.map((column) => String(row[column] ?? ""))
+      columns.map((column) => row[column] ?? "")
     );
-
     downloadCsv(currentReport.filename, headers, rows);
   }
 
-  function resetFilters() {
-    setEventFilter("all");
-    setFromDate("");
-    setToDate("");
-  }
+  const eventOptions = useMemo(
+    () => [
+      { value: "all", label: "All events" },
+      ...events.map((event) => ({ value: event.id, label: event.title })),
+    ],
+    [events]
+  );
 
   return (
-    <div>
-      <div className="eh-page-heading">
-        <p className="eh-category">
-          EVENTHUB / ADMINISTRATION
+    <div className="space-y-10">
+      <div>
+        <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">
+          EventHub / Administration
         </p>
-        <h1>Reports & Data Export</h1>
-        <p>
-          Review event registrations, individual participants,
-          attendance and student feedback.
+        <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+          Reports &amp; <span className="text-accent">Data Export</span>
+        </h1>
+        <p className="mt-2 text-sm text-muted">
+          Review event registrations, individual participants, attendance, and student feedback.
         </p>
       </div>
 
-      <section className="eh-stats-grid">
-        <div className="eh-panel">
-          <p>Total registrations</p>
-          <h2>{summary.registrations}</h2>
-        </div>
-
-        <div className="eh-panel">
-          <p>Active registrations</p>
-          <h2>{summary.active}</h2>
-        </div>
-
-        <div className="eh-panel">
-          <p>Total participants</p>
-          <h2>{summary.participants}</h2>
-        </div>
-
-        <div className="eh-panel">
-          <p>Checked-in participants</p>
-          <h2>{summary.checkedIn}</h2>
-        </div>
-
-        <div className="eh-panel">
-          <p>Pending attendance</p>
-          <h2>{summary.pending}</h2>
-        </div>
-
-        <div className="eh-panel">
-          <p>Visible feedback average</p>
-          <h2>{summary.averageRating}/5</h2>
-        </div>
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {[
+          { label: "Total registrations", value: summary.registrations },
+          { label: "Active registrations", value: summary.active },
+          { label: "Total participants", value: summary.participants },
+          { label: "Checked-in participants", value: summary.checkedIn },
+          { label: "Pending attendance", value: summary.pending },
+          {
+            label: "Visible feedback average",
+            value: `${summary.averageRating}/5`,
+          },
+        ].map((stat) => (
+          <div
+            key={stat.label}
+            className="rounded-2xl border border-line bg-surface p-5"
+          >
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+              {stat.label}
+            </p>
+            <h2 className="mt-2 font-display text-3xl font-extrabold text-ink">
+              {stat.value}
+            </h2>
+          </div>
+        ))}
       </section>
 
-      <section className="eh-section">
-        <div className="eh-section-heading">
-          <div>
-            <p className="eh-category">REPORT FILTERS</p>
-            <h2>Choose your data</h2>
-          </div>
-        </div>
+      <ReportsCharts
+        registrationTrend={registrationTrend}
+        attendanceBars={attendanceBars}
+      />
 
-        <div
-          className="eh-panel"
-          style={{
-            display: "grid",
-            gridTemplateColumns:
-              "repeat(auto-fit, minmax(170px, 1fr))",
-            gap: "14px",
-            alignItems: "end",
-          }}
-        >
-          <label>
-            <span className="eh-muted">Event</span>
-            <select
-              className="eh-input"
+      <section className="rounded-3xl border border-line bg-surface p-6 space-y-4">
+        <h2 className="font-display text-lg font-bold text-ink">
+          Report Filters
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 items-end">
+          <div className="space-y-1.5">
+            <span className="block text-xs font-medium text-muted">Event</span>
+            <SwissSelect
               value={eventFilter}
-              onChange={(event) =>
-                setEventFilter(event.target.value)
-              }
-            >
-              <option value="all">All events</option>
-              {events.map((event) => (
-                <option key={event.id} value={event.id}>
-                  {event.title}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={setEventFilter}
+              options={eventOptions}
+              ariaLabel="Filter report by event"
+            />
+          </div>
 
-          <label>
-            <span className="eh-muted">From date</span>
+          <label className="space-y-1.5">
+            <span className="block text-xs font-medium text-muted">
+              From date (IST)
+            </span>
             <input
-              className="eh-input"
               type="date"
               value={fromDate}
               max={toDate || undefined}
-              onChange={(event) =>
-                setFromDate(event.target.value)
-              }
+              onChange={(event) => setFromDate(event.target.value)}
+              className="h-[42px] w-full rounded-xl border border-line-strong bg-bg px-3 text-sm text-ink focus:border-accent focus:outline-none"
             />
           </label>
 
-          <label>
-            <span className="eh-muted">To date</span>
+          <label className="space-y-1.5">
+            <span className="block text-xs font-medium text-muted">
+              To date (IST)
+            </span>
             <input
-              className="eh-input"
               type="date"
               value={toDate}
               min={fromDate || undefined}
-              onChange={(event) =>
-                setToDate(event.target.value)
-              }
+              onChange={(event) => setToDate(event.target.value)}
+              className="h-[42px] w-full rounded-xl border border-line-strong bg-bg px-3 text-sm text-ink focus:border-accent focus:outline-none"
             />
           </label>
 
           <button
             type="button"
-            className="eh-button eh-button-secondary"
-            onClick={resetFilters}
+            onClick={() => {
+              setEventFilter("all");
+              setFromDate("");
+              setToDate("");
+            }}
+            className="h-[42px] rounded-xl border border-line-strong bg-bg px-4 text-xs font-semibold text-ink hover:border-ink"
           >
             Reset filters
           </button>
         </div>
       </section>
 
-      <section className="eh-section">
-        <div className="eh-section-heading">
-          <div>
-            <p className="eh-category">DATA EXPORT</p>
-            <h2>Available reports</h2>
-            <p className="eh-muted">
-              Select a report to view its data and download a CSV file.
-            </p>
+      <section className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ["registrations", "Registrations"],
+                ["participants", "Participant list"],
+                ["attendance", "Attendance"],
+                ["feedback", "Feedback"],
+              ] as [ReportType, string][]
+            ).map(([value, label]) => (
+              <button
+                type="button"
+                key={value}
+                aria-pressed={report === value}
+                onClick={() => setReport(value)}
+                className={`rounded-xl px-4 py-2 text-xs font-semibold transition-colors ${
+                  report === value
+                    ? "bg-ink text-white"
+                    : "border border-line-strong bg-bg text-ink hover:border-ink"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           <button
             type="button"
-            className="eh-button"
             onClick={exportReport}
             disabled={currentReport.rows.length === 0}
+            className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-xs font-bold text-white hover:bg-accent-hover disabled:opacity-45"
           >
+            <Download className="h-4 w-4" />
             Download CSV
           </button>
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "10px",
-            marginBottom: "18px",
-          }}
-        >
-          {([
-            ["registrations", "Registrations"],
-            ["participants", "Participant list"],
-            ["attendance", "Attendance"],
-            ["feedback", "Feedback"],
-          ] as [ReportType, string][]).map(([value, label]) => (
-            <button
-              type="button"
-              key={value}
-              className={
-                report === value
-                  ? "eh-button"
-                  : "eh-button eh-button-secondary"
-              }
-              aria-pressed={report === value}
-              onClick={() => setReport(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="eh-panel">
-          <div className="eh-section-heading">
-            <div>
-              <h2>{currentReport.title}</h2>
-              <p className="eh-muted">
-                {currentReport.rows.length} records found
-              </p>
-            </div>
+        <div className="rounded-3xl border border-line bg-surface p-6 space-y-4">
+          <div>
+            <h2 className="font-display text-xl font-bold text-ink">
+              {currentReport.title}
+            </h2>
+            <p className="text-xs text-muted">
+              {currentReport.rows.length} records found
+            </p>
           </div>
 
           {currentReport.rows.length === 0 ? (
-            <div style={{ padding: "24px 0" }}>
-              <h3>No report data found</h3>
-              <p className="eh-muted">
+            <div className="rounded-2xl border border-dashed border-line-strong bg-bg p-10 text-center">
+              <h3 className="font-display text-base font-bold text-ink">
+                No report data found
+              </h3>
+              <p className="mt-1 text-xs text-muted">
                 Try changing the selected event or date range.
               </p>
             </div>
           ) : (
-            <div className="eh-table-wrap">
-              <table className="eh-table">
-                <thead>
+            <div className="overflow-x-auto rounded-2xl border border-line bg-bg">
+              <table className="w-full min-w-[640px] text-left text-xs">
+                <thead className="border-b border-line bg-surface font-mono text-[10px] uppercase tracking-wider text-muted">
                   <tr>
                     {columns.map((column) => (
-                      <th key={column}>
-                        {column.charAt(0).toUpperCase() +
-                          column.slice(1)}
+                      <th key={column} className="px-4 py-3.5">
+                        {column.charAt(0).toUpperCase() + column.slice(1)}
                       </th>
                     ))}
                   </tr>
                 </thead>
-
-                <tbody>
+                <tbody className="divide-y divide-line">
                   {currentReport.rows.map((row, index) => (
-                    <tr key={index}>
+                    <tr key={index} className="hover:bg-surface/60">
                       {columns.map((column) => (
-                        <td key={column}>
+                        <td key={column} className="px-4 py-3 text-ink">
                           {String(row[column] ?? "—")}
                         </td>
                       ))}
@@ -607,45 +580,36 @@ export function ReportsDashboard({
         </div>
       </section>
 
-      {report === "attendance" && (
-        <section className="eh-section">
-          <div className="eh-section-heading">
-            <div>
-              <p className="eh-category">ATTENDANCE OVERVIEW</p>
-              <h2>Event-wise attendance</h2>
-            </div>
-          </div>
-
-          <div className="eh-grid">
+      {report === "attendance" && attendanceStats.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="font-display text-2xl font-bold text-ink">
+            Event-wise attendance
+          </h2>
+          <div className="grid gap-4 md:grid-cols-2">
             {attendanceStats.map((event) => (
-              <div className="eh-panel" key={event.id}>
-                <h3>{event.title}</h3>
+              <div
+                key={event.id}
+                className="rounded-2xl border border-line bg-surface p-6 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="font-display text-lg font-bold text-ink">
+                    {event.title}
+                  </h3>
+                  <span className="font-mono text-lg font-extrabold text-accent">
+                    {event.percentage}%
+                  </span>
+                </div>
 
-                <h2>{event.percentage}%</h2>
-
-                <div
-                  style={{
-                    height: "8px",
-                    borderRadius: "20px",
-                    background: "rgba(255,255,255,0.1)",
-                    overflow: "hidden",
-                    margin: "12px 0",
-                  }}
-                >
+                <div className="h-2.5 overflow-hidden rounded-full bg-bg border border-line">
                   <div
-                    style={{
-                      height: "100%",
-                      width: `${event.percentage}%`,
-                      background:
-                        "linear-gradient(90deg, #7667ff, #35b8e8)",
-                      borderRadius: "20px",
-                    }}
+                    className="h-full rounded-full bg-accent transition-all"
+                    style={{ width: `${event.percentage}%` }}
                   />
                 </div>
 
-                <p className="eh-muted">
-                  {event.checkedIn} checked-in · {event.absent} absent
-                  · {event.pending} pending
+                <p className="text-xs text-muted">
+                  {event.checkedIn} checked-in · {event.absent} absent ·{" "}
+                  {event.pending} pending
                 </p>
               </div>
             ))}

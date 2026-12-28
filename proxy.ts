@@ -77,7 +77,13 @@ export const config = {
     "/dashboard/:path*",
     "/register/:path*",
     "/my-registrations/:path*",
+    "/my-submissions/:path*",
+    "/my-achievements/:path*",
+    "/my-feedback/:path*",
+    "/notifications/:path*",
+    "/profile/:path*",
     "/check-in/:path*",
     "/organizer/:path*",
+    "/admin/:path*",
   ],
 };

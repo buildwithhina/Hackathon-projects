@@ -41,7 +41,7 @@ export function ScoreForm({ submissionId }: { submissionId: string }) {
         <button
           type="submit"
           disabled={pending}
-          className="rounded-xl bg-accent px-4 py-2 text-xs font-bold text-bg hover:bg-accent-hover disabled:opacity-55"
+          className="rounded-xl bg-accent px-4 py-2 text-xs font-bold text-white hover:bg-accent-hover disabled:opacity-55"
         >
           {pending ? "Saving..." : "Save Score (/40)"}
         </button>

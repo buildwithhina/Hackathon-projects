@@ -17,19 +17,19 @@ export function SectionHeader({
 }) {
   return (
     <div
-      className={`flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between ${className}`}
+      className={`flex flex-col gap-5 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between ${className}`}
     >
       <div className="max-w-2xl">
-        <span className="mb-3 inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">
-          <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+        <span className="mb-3 inline-flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-accent">
+          <span className="h-2 w-2 rounded-full bg-accent" />
           {eyebrow}
         </span>
-        <h2 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl lg:text-5xl">
+        <h2 className="font-display text-3xl font-black tracking-[-0.04em] text-ink sm:text-4xl lg:text-5xl">
           {title}{" "}
           {accent ? <span className="text-accent">{accent}</span> : null}
         </h2>
         {description ? (
-          <p className="mt-3 text-base leading-relaxed text-muted">
+          <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
             {description}
           </p>
         ) : null}

@@ -9,18 +9,43 @@ import { AutoRefresh } from "./AutoRefresh";
 export const dynamic = "force-dynamic";
 
 export default async function LiveCheckInPage() {
-  const { supabase, role } = await requireStaff();
+  const { supabase, role, user } = await requireStaff();
 
-  const { data: events } = await supabase
+  const eventsQuery = supabase
     .from("events")
     .select("id,title,capacity,starts_at")
-    .eq("published", true)
-    .order("starts_at", { ascending: false });
+    .eq("published", true);
 
-  const { data: members } = await supabase
-    .from("team_members")
-    .select("event_id,checked_in_at,status")
-    .eq("status", "active");
+  if (role === "organizer") {
+    eventsQuery.eq("created_by", user.id);
+  } else if (role === "volunteer") {
+    const { data: assignments, error: assignErr } = await supabase
+      .from("event_volunteers")
+      .select("event_id")
+      .eq("user_id", user.id);
+    if (!assignErr) {
+      const assignedIds = (assignments ?? []).map((a) => a.event_id);
+      if (assignedIds.length === 0) {
+        eventsQuery.in("id", ["00000000-0000-0000-0000-000000000000"]);
+      } else {
+        eventsQuery.in("id", assignedIds);
+      }
+    }
+  }
+
+  const { data: events } = await eventsQuery.order("starts_at", {
+    ascending: false,
+  });
+
+  const visibleEventIds = (events ?? []).map((e) => e.id);
+  const { data: members } =
+    visibleEventIds.length > 0
+      ? await supabase
+          .from("team_members")
+          .select("event_id,checked_in_at,status")
+          .eq("status", "active")
+          .in("event_id", visibleEventIds)
+      : { data: [] };
 
   const rows = (events ?? []).map((event) => {
     const eventMembers = (members ?? []).filter((m) => m.event_id === event.id);
@@ -52,11 +77,11 @@ export default async function LiveCheckInPage() {
           accent="analytics"
           description="Monitor live venue arrivals, check-in rates, and remaining attendees across events."
           action={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <AutoRefresh />
               <Link
                 href="/check-in"
-                className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-bg hover:bg-accent-hover"
+                className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-hover"
               >
                 <ArrowLeft className="h-4 w-4" />
                 Open Scanner
@@ -65,7 +90,7 @@ export default async function LiveCheckInPage() {
           }
         />
 
-        <div className="grid gap-5 sm:grid-cols-4">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             icon={<Users className="h-5 w-5" />}
             label="Total Registered"
@@ -113,7 +138,7 @@ export default async function LiveCheckInPage() {
 
               <div className="h-3 overflow-hidden rounded-full bg-bg">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-accent to-emerald-400 transition-all duration-500"
+                  className="h-full rounded-full bg-accent transition-all duration-500"
                   style={{ width: `${event.rate}%` }}
                 />
               </div>

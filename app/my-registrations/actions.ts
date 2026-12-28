@@ -1,9 +1,10 @@
 
 "use server";
 
+import { randomBytes } from "crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireStudent, uuid } from "@/lib/events";
+import { normalizeRelation, requireStudent, uuid } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function cancelRegistration(registrationId: string) {
@@ -24,7 +25,7 @@ export async function cancelRegistration(registrationId: string) {
     redirect("/my-registrations?error=notfound");
   }
 
-  if (registration.status !== "active") {
+  if (registration.status !== "active" && registration.status !== "pending") {
     redirect("/my-registrations?error=inactive");
   }
 
@@ -69,9 +70,9 @@ export async function cancelRegistration(registrationId: string) {
   }
 
   const admin = createAdminClient();
-  const event = registration.events as unknown as {
-    title: string;
-  } | null;
+  const event = normalizeRelation(
+    registration.events as unknown as { title: string } | { title: string }[] | null
+  );
 
   const { error: notificationError } = await admin
     .from("notifications")
@@ -142,9 +143,9 @@ export async function withdrawFromWaitlist(waitlistId: string) {
     redirect("/my-registrations?waitlistError=failed");
   }
 
-  const event = entry.events as unknown as {
-    title: string;
-  } | null;
+  const event = normalizeRelation(
+    entry.events as unknown as { title: string } | { title: string }[] | null
+  );
 
   const eventTitle = event?.title ?? "the event";
 
@@ -189,4 +190,97 @@ export async function withdrawFromWaitlist(waitlistId: string) {
   revalidatePath("/notifications");
 
   redirect("/my-registrations?waitlistCancelled=1");
+}
+
+export async function generateTeamInviteCode(
+  registrationId: string
+): Promise<{ code?: string; error?: string }> {
+  const { user } = await requireStudent("/my-registrations");
+  if (!uuid.test(registrationId)) return { error: "Invalid registration." };
+
+  const admin = createAdminClient();
+  const { data: reg } = await admin
+    .from("registrations")
+    .select("id,user_id,status,invite_code")
+    .eq("id", registrationId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!reg) return { error: "Registration not found." };
+  if (reg.status !== "active" && reg.status !== "pending") {
+    return { error: "Invite codes are only available for active or pending teams." };
+  }
+  if (reg.invite_code) {
+    return { code: reg.invite_code };
+  }
+
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const bytes = randomBytes(6);
+    let suffix = "";
+    for (let i = 0; i < 6; i++) {
+      suffix += chars[bytes[i] % chars.length];
+    }
+    const code = `EH-${suffix}`;
+
+    const { error } = await admin
+      .from("registrations")
+      .update({ invite_code: code })
+      .eq("id", registrationId)
+      .eq("user_id", user.id);
+
+    if (!error) {
+      revalidatePath("/my-registrations");
+      return { code };
+    }
+
+    if (error.code === "23505") {
+      continue;
+    }
+
+    return {
+      error: error.message.includes("column")
+        ? "Run supabase/migrations/15_features_suite.sql to enable invite codes."
+        : "Could not create invite code. Try again.",
+    };
+  }
+
+  return { error: "Could not generate a unique code. Please try again." };
+}
+
+export async function joinTeamWithCode(
+  _prev: string,
+  formData: FormData
+): Promise<string> {
+  const { supabase, user } = await requireStudent("/my-registrations");
+  const code = String(formData.get("code") ?? "").trim().toUpperCase();
+  const name =
+    String(formData.get("name") ?? "").trim() ||
+    String(user.user_metadata?.full_name ?? "").trim() ||
+    (user.email?.split("@")[0] ?? "Teammate");
+
+  if (!code) return "Enter a team invite code.";
+
+  const { data, error } = await supabase.rpc("join_team_by_invite", {
+    p_code: code,
+    p_name: name.slice(0, 100),
+    p_email: user.email ?? "",
+  });
+
+  if (error) {
+    const msg = error.message.toUpperCase();
+    if (msg.includes("CODE_NOT_FOUND")) return "Invite code not found.";
+    if (msg.includes("TEAM_FULL")) return "This team is already full.";
+    if (msg.includes("EVENT_FULL")) return "This event has reached capacity.";
+    if (msg.includes("ALREADY_MEMBER")) return "You are already on a team for this event.";
+    if (msg.includes("REGISTRATION_CLOSED")) return "Registration deadline has passed.";
+    if (msg.includes("SCHEMA CACHE") || msg.includes("FUNCTION")) {
+      return "Run supabase/migrations/15_features_suite.sql to enable team invite joins.";
+    }
+    return "Could not join team. Check the code and try again.";
+  }
+
+  revalidatePath("/my-registrations");
+  return data ? "Joined team successfully!" : "Could not join team.";
 }

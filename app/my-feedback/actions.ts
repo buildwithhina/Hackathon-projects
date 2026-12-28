@@ -3,7 +3,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireStudent, uuid } from "@/lib/events";
+import { normalizeRelation, requireStudent, uuid } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 function getProfileName(user: {
@@ -54,10 +54,12 @@ async function verifyFeedbackEligibility(
     redirect("/my-feedback?error=ineligible");
   }
 
-  const event = registration.events as unknown as {
-    title: string;
-    ends_at: string;
-  } | null;
+  const event = normalizeRelation(
+    registration.events as unknown as
+    | { title: string; ends_at: string }
+    | { title: string; ends_at: string }[]
+    | null
+  );
 
   if (!event || new Date(event.ends_at).getTime() > Date.now()) {
     redirect("/my-feedback?error=notcompleted");

@@ -1,6 +1,6 @@
 import { Clock, CheckCircle2, XCircle, ListChecks } from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
-import { requireStaff } from "@/lib/events";
+import { normalizeRelation, requireStaff } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { SectionHeader } from "@/app/components/ui/SectionHeader";
 import { StatCard } from "@/app/components/ui/StatCard";
@@ -112,9 +112,12 @@ export default async function AdminWaitlistPage() {
                 </thead>
                 <tbody className="divide-y divide-line">
                   {entries.map((entry) => {
-                    const event = entry.events as unknown as {
-                      title: string;
-                    } | null;
+                    const event = normalizeRelation(
+                      entry.events as unknown as
+                        | { title: string }
+                        | { title: string }[]
+                        | null
+                    );
 
                     const members = Array.isArray(entry.members)
                       ? (entry.members as Array<{

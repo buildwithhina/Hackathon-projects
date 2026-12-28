@@ -33,6 +33,17 @@ export function TeamFinderForm({ eventId }: { eventId: string }) {
           </label>
         </div>
         <label className="block space-y-1.5">
+          <span className="text-xs font-medium text-muted">
+            Contact (email, Discord, or LinkedIn — optional)
+          </span>
+          <input
+            name="contact"
+            maxLength={120}
+            placeholder="alex@college.edu or discord: @alexdev"
+            className={inputClass}
+          />
+        </label>
+        <label className="block space-y-1.5">
           <span className="text-xs font-medium text-muted">Message</span>
           <textarea name="message" required rows={3} placeholder="Introduce yourself and your hackathon idea..." className={inputClass} />
         </label>
@@ -46,7 +57,7 @@ export function TeamFinderForm({ eventId }: { eventId: string }) {
         <button
           type="submit"
           disabled={pending}
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-bg hover:bg-accent-hover disabled:opacity-55"
+          className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-white hover:bg-accent-hover disabled:opacity-55"
         >
           <Users className="h-4 w-4" />
           {pending ? "Posting..." : "Publish Post"}

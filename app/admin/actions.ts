@@ -165,57 +165,74 @@ export async function deleteEvent(
 
   const admin = createAdminClient();
 
-  const { data, error } = await admin.rpc(
-    "admin_delete_empty_event",
-    {
-      p_event_id: eventId,
-      p_actor_id: actor.id,
-      p_actor_email: actor.email ?? "Unknown",
-    }
-  );
+  const { data: event } = await admin
+    .from("events")
+    .select("id,title")
+    .eq("id", eventId)
+    .maybeSingle();
+
+  if (!event) {
+    return {
+      success: false,
+      message: "This event no longer exists.",
+    };
+  }
+
+  const { count: regCount } = await admin
+    .from("registrations")
+    .select("id", { count: "exact", head: true })
+    .eq("event_id", eventId)
+    .in("status", ["active", "pending"]);
+
+  if ((regCount ?? 0) > 0) {
+    await notifyEventRegistrants({
+      eventId,
+      title: "Event cancelled",
+      message: `${event.title} has been cancelled and removed by an administrator.`,
+      type: "warning",
+      link: "/dashboard",
+    });
+  }
+
+  const { error } = await admin
+    .from("events")
+    .delete()
+    .eq("id", eventId);
 
   if (error) {
     console.error("Event deletion error:", error);
 
-    if (error.message.includes("EVENT_NOT_FOUND")) {
-      return {
-        success: false,
-        message: "This event no longer exists.",
-      };
-    }
-
     return {
       success: false,
-      message: "Could not safely delete this event. Please try again.",
+      message: "Could not delete this event. Please try again.",
     };
   }
 
-  const result = data as {
-    deleted?: boolean;
-    event_title?: string;
-    blockers?: Record<string, number>;
-  } | null;
-
-  if (!result?.deleted) {
-    const blockers = Object.entries(result?.blockers ?? {})
-      .filter(([, count]) => count > 0)
-      .map(([name, count]) => `${name.replaceAll("_", " ")}: ${count}`);
-
-    return {
-      success: false,
-      message: blockers.length
-        ? `Deletion blocked. This event has linked records: ${blockers.join(", ")}. Unpublish it instead to preserve its history.`
-        : "This event could not be deleted because linked records may exist.",
-    };
-  }
+  await recordActivity({
+    eventId: null,
+    actorId: actor.id,
+    actorEmail: actor.email ?? "Unknown",
+    action: "event_deleted",
+    details: {
+      deleted_event_id: eventId,
+      event_title: event.title,
+      registrations_deleted: regCount ?? 0,
+    },
+  });
 
   revalidatePath("/admin");
   revalidatePath("/admin/events");
   revalidatePath("/organizer");
   revalidatePath("/dashboard");
+  revalidatePath("/explore");
+  revalidatePath("/check-in");
+  revalidatePath("/check-in/live");
 
   return {
     success: true,
-    message: "Event deleted successfully. Its audit history has been preserved.",
+    message:
+      (regCount ?? 0) > 0
+        ? `Event deleted and ${regCount} registrant(s) notified.`
+        : "Event deleted successfully. Its audit history has been preserved.",
   };
 }

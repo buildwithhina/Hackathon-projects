@@ -92,7 +92,7 @@ export default async function LeaderboardPage() {
           action={
             <Link
               href="/dashboard"
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-bg hover:bg-accent-hover"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-hover"
             >
               <Sparkles className="h-4 w-4" />
               Earn points
@@ -113,7 +113,7 @@ export default async function LeaderboardPage() {
             </p>
             <Link
               href="/dashboard"
-              className="mt-6 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+              className="mt-6 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white hover:bg-accent-hover"
             >
               Explore events
             </Link>
@@ -124,7 +124,7 @@ export default async function LeaderboardPage() {
             <div className="grid gap-5 md:grid-cols-3">
               {top3.map((entry, idx) => (
                 <article
-                  key={entry.email}
+                  key={`podium-${idx}-${entry.name}`}
                   className={`relative overflow-hidden rounded-3xl border p-6 text-center ${
                     idx === 0
                       ? "border-accent/50 bg-gradient-to-b from-accent/15 to-surface shadow-[0_24px_60px_-24px_rgba(10,10,10,0.08)]"
@@ -161,8 +161,35 @@ export default async function LeaderboardPage() {
               ))}
             </div>
 
-            {/* Full Table */}
-            <div className="overflow-x-auto rounded-3xl border border-line bg-surface">
+            {/* Mobile Card List */}
+            <div className="space-y-3 md:hidden">
+              {rankings.map((entry, idx) => (
+                <article
+                  key={`mobile-rank-${idx}-${entry.name}`}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="tabular-nums font-mono text-sm font-extrabold text-accent">
+                      #{idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <strong className="block truncate font-display text-sm font-bold text-ink">
+                        {entry.name}
+                      </strong>
+                      <span className="text-[11px] text-muted tabular-nums">
+                        {entry.attended} attended · {entry.certificates} certs
+                      </span>
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-mono text-sm font-extrabold text-ink tabular-nums">
+                    {entry.points} pts
+                  </span>
+                </article>
+              ))}
+            </div>
+
+            {/* Desktop Full Table */}
+            <div className="hidden overflow-x-auto rounded-3xl border border-line bg-surface md:block">
               <table className="w-full min-w-[540px] text-left text-sm">
                 <thead className="border-b border-line bg-bg/70 font-mono text-[11px] uppercase tracking-wider text-muted">
                   <tr>
@@ -176,7 +203,7 @@ export default async function LeaderboardPage() {
                 <tbody className="divide-y divide-line">
                   {rankings.map((entry, idx) => (
                     <tr
-                      key={entry.email}
+                      key={`rank-${idx}-${entry.name}`}
                       className="transition-colors hover:bg-surface-elevated/60"
                     >
                       <td className="px-6 py-4 font-mono font-bold text-accent">

@@ -10,6 +10,7 @@ import {
 import { EventShell } from "@/app/components/EventShell";
 import { eventDate, requireStudent } from "@/lib/events";
 import { SectionHeader } from "@/app/components/ui/SectionHeader";
+import { StarRatingInput } from "@/app/components/ui/StarRatingInput";
 import {
   submitEventFeedback,
   updateEventFeedback,
@@ -22,21 +23,28 @@ function getCurrentTimestamp() {
   return Date.now();
 }
 
+type EventRelation = {
+  title: string;
+  starts_at: string;
+  ends_at: string;
+  venue: string;
+};
+
 type RegistrationRow = {
   id: string;
   event_id: string;
   team_name: string;
   status: string;
-  events: {
-    title: string;
-    starts_at: string;
-    ends_at: string;
-    venue: string;
-  }[] | null;
+  events: EventRelation | EventRelation[] | null;
   team_members: {
     checked_in_at: string | null;
   }[];
 };
+
+function getRegistrationEvent(events: RegistrationRow["events"]) {
+  if (!events) return null;
+  return Array.isArray(events) ? (events[0] ?? null) : events;
+}
 
 type FeedbackRow = {
   id: string;
@@ -107,7 +115,7 @@ async function MyFeedbackContent({
 
   const eligibleRegistrations = registrationRows.filter(
     (registration) => {
-      const event = registration.events?.[0] ?? null;
+      const event = getRegistrationEvent(registration.events);
 
       if (!event) return false;
 
@@ -183,7 +191,7 @@ async function MyFeedbackContent({
         ) : (
           <div className="space-y-6">
             {eligibleRegistrations.map((registration) => {
-              const event = registration.events?.[0] ?? null;
+              const event = getRegistrationEvent(registration.events);
 
               if (!event) return null;
 
@@ -276,23 +284,15 @@ async function MyFeedbackContent({
                           action={updateEventFeedback.bind(null, existing.id)}
                           className="mt-4 space-y-4"
                         >
-                          <label className="block space-y-1.5">
-                            <span className="text-xs font-medium text-muted">
+                          <div className="space-y-1.5">
+                            <span className="block text-xs font-medium text-muted">
                               Rating
                             </span>
-                            <select
+                            <StarRatingInput
                               name="rating"
-                              required
-                              defaultValue={String(existing.rating)}
-                              className="w-full rounded-xl border border-line-strong bg-bg px-4 py-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-                            >
-                              {[5, 4, 3, 2, 1].map((rating) => (
-                                <option key={rating} value={rating}>
-                                  {rating} star{rating > 1 ? "s" : ""}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                              defaultValue={existing.rating}
+                            />
+                          </div>
 
                           <label className="block space-y-1.5">
                             <span className="text-xs font-medium text-muted">
@@ -322,7 +322,7 @@ async function MyFeedbackContent({
 
                           <button
                             type="submit"
-                            className="inline-flex items-center rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-bg hover:bg-accent-hover"
+                            className="inline-flex items-center rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-white hover:bg-accent-hover"
                           >
                             Save changes
                           </button>
@@ -350,26 +350,12 @@ async function MyFeedbackContent({
                       action={submitEventFeedback.bind(null, registration.id)}
                       className="space-y-4 border-t border-line pt-5"
                     >
-                      <label className="block space-y-1.5">
-                        <span className="text-xs font-medium text-muted">
+                      <div className="space-y-1.5">
+                        <span className="block text-xs font-medium text-muted">
                           Rating
                         </span>
-                        <select
-                          name="rating"
-                          required
-                          defaultValue=""
-                          className="w-full rounded-xl border border-line-strong bg-bg px-4 py-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-                        >
-                          <option value="" disabled>
-                            Select rating
-                          </option>
-                          <option value="5">5 - Excellent</option>
-                          <option value="4">4 - Very good</option>
-                          <option value="3">3 - Good</option>
-                          <option value="2">2 - Fair</option>
-                          <option value="1">1 - Poor</option>
-                        </select>
-                      </label>
+                        <StarRatingInput name="rating" defaultValue={0} />
+                      </div>
 
                       <label className="block space-y-1.5">
                         <span className="text-xs font-medium text-muted">
@@ -402,7 +388,7 @@ async function MyFeedbackContent({
 
                       <button
                         type="submit"
-                        className="inline-flex items-center rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+                        className="inline-flex items-center rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white hover:bg-accent-hover"
                       >
                         Submit feedback
                       </button>

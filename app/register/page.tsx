@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
 import { TeamForm } from "@/app/register/TeamForm";
-import { eventDate, eventFields, uuid } from "@/lib/events";
+import { eventDate, eventFields, eventRichFields, uuid, type EventRichData } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -48,7 +48,7 @@ async function Registration({
           </h1>
           <Link
             href="/dashboard"
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white hover:bg-accent-hover"
           >
             Explore events
             <ArrowUpRight className="h-4 w-4" />
@@ -113,6 +113,20 @@ async function Registration({
 
   const info = event.data;
   const user = auth.data.user;
+
+  // Fetch optional team-size rules safely
+  const { data: richData } = await supabase
+    .from("events")
+    .select(eventRichFields)
+    .eq("id", id)
+    .maybeSingle();
+  const rich = (richData ?? {}) as EventRichData;
+  const ruleMin =
+    rich.participation_type === "solo" ? 1 : Math.max(1, rich.min_team_size ?? 1);
+  const ruleMax =
+    rich.participation_type === "solo"
+      ? 1
+      : Math.min(20, Math.max(ruleMin, rich.max_team_size ?? 20));
 
   const availableSeats =
     typeof seats.data === "number" ? seats.data : 0;
@@ -322,7 +336,7 @@ async function Registration({
             </div>
             <Link
               href={`/my-registrations?registration=${registration.data.id}`}
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white hover:bg-accent-hover"
             >
               View passes
               <ArrowUpRight className="h-4 w-4" />
@@ -349,7 +363,7 @@ async function Registration({
             </div>
             <Link
               href="/my-registrations"
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white hover:bg-accent-hover"
             >
               My registrations
               <ArrowUpRight className="h-4 w-4" />
@@ -364,10 +378,11 @@ async function Registration({
                 ? user.user_metadata.full_name
                 : ""
             }
+            minMembers={ruleMin}
             maxMembers={
               waitlistMode
-                ? 20
-                : Math.min(20, Math.max(1, availableSeats))
+                ? ruleMax
+                : Math.min(ruleMax, Math.max(1, availableSeats))
             }
             waitlist={waitlistMode}
           />
@@ -383,7 +398,7 @@ async function Registration({
             </div>
             <Link
               href={`/login?next=${encodeURIComponent(`/register?event=${id}`)}`}
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white hover:bg-accent-hover"
             >
               Sign in
               <ArrowUpRight className="h-4 w-4" />

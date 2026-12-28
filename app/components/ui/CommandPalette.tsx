@@ -20,8 +20,10 @@ const items = [
   { href: "/explore", label: "Explore Opportunities", icon: Compass, group: "Discover" },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, group: "Discover" },
   { href: "/leaderboard", label: "Campus Leaderboard", icon: Trophy, group: "Discover" },
+  { href: "/verify", label: "Verify Certificate", icon: Award, group: "Discover" },
   { href: "/saved", label: "Saved Events", icon: Bookmark, group: "Student" },
   { href: "/my-registrations", label: "My Registrations & QR Passes", icon: QrCode, group: "Student" },
+  { href: "/my-submissions", label: "My Project Submissions", icon: Award, group: "Student" },
   { href: "/my-achievements", label: "My Achievements & Certificates", icon: Award, group: "Student" },
   { href: "/notifications", label: "Notifications", icon: Bell, group: "Student" },
   { href: "/profile", label: "My Profile & Portfolio", icon: User, group: "Student" },
@@ -29,6 +31,7 @@ const items = [
   { href: "/organizer/judging", label: "Judging & Scoring", icon: Trophy, group: "Staff" },
   { href: "/check-in", label: "Venue QR Check-in", icon: QrCode, group: "Staff" },
   { href: "/check-in/live", label: "Live Check-in Analytics", icon: LayoutDashboard, group: "Staff" },
+  { href: "/admin/audit", label: "Admin Audit Log", icon: Calendar, group: "Admin" },
 ];
 
 export function CommandPalette() {

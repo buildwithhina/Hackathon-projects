@@ -1,20 +1,29 @@
 import { Trophy } from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
 import { SectionHeader } from "@/app/components/ui/SectionHeader";
-import { requireStaff } from "@/lib/events";
+import { normalizeRelation, requireStaff } from "@/lib/events";
+import { toggleEventWinnersPublished } from "./actions";
 import { ScoreForm } from "./ScoreForm";
 
 export const dynamic = "force-dynamic";
 
 export default async function JudgingDashboardPage() {
-  const { supabase, role } = await requireStaff(true);
+  const { supabase, role, user } = await requireStaff(true);
 
-  const { data: submissions, error } = await supabase
+  const query = supabase
     .from("project_submissions")
     .select(
-      "id,team_name,title,summary,repo_url,demo_url,events(title),submission_scores(total_score)"
-    )
-    .order("submitted_at", { ascending: false });
+      "id,event_id,team_name,title,summary,repo_url,demo_url,events!inner(title,created_by,winners_published),submission_scores(total_score)"
+    );
+
+  // Organizers only evaluate submissions for their own events.
+  if (role === "organizer") {
+    query.eq("events.created_by", user.id);
+  }
+
+  const { data: submissions, error } = await query.order("submitted_at", {
+    ascending: false,
+  });
 
   const ranked = (submissions ?? [])
     .map((sub) => {
@@ -39,6 +48,49 @@ export default async function JudgingDashboardPage() {
           description="Score projects on Innovation, Design, Technical Execution, and Impact (1–10 each, out of 40)."
         />
 
+        {(() => {
+          const eventMap = new Map<string, { title: string; published: boolean }>();
+          for (const sub of ranked) {
+            const ev = normalizeRelation(
+              sub.events as unknown as
+                | { title: string; winners_published?: boolean }
+                | { title: string; winners_published?: boolean }[]
+                | null
+            );
+            if (ev && !eventMap.has(sub.event_id)) {
+              eventMap.set(sub.event_id, {
+                title: ev.title,
+                published: Boolean(ev.winners_published),
+              });
+            }
+          }
+          if (!eventMap.size) return null;
+          return (
+            <div className="flex flex-wrap gap-3">
+              {[...eventMap.entries()].map(([evId, info]) => (
+                <form
+                  key={evId}
+                  action={toggleEventWinnersPublished.bind(null, evId, !info.published)}
+                >
+                  <button
+                    type="submit"
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+                      info.published
+                        ? "border border-emerald-600/30 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                        : "bg-accent text-white hover:bg-accent-hover"
+                    }`}
+                  >
+                    <Trophy className="h-3.5 w-3.5" />
+                    {info.published
+                      ? `Winners Live: ${info.title} (Hide)`
+                      : `Publish Winners: ${info.title}`}
+                  </button>
+                </form>
+              ))}
+            </div>
+          );
+        })()}
+
         {error ? (
           <p className="rounded-2xl border border-warning/35 bg-warning/10 p-6 text-sm text-warning">
             Judging tables not yet initialized. Run{" "}
@@ -51,7 +103,7 @@ export default async function JudgingDashboardPage() {
           <div className="rounded-3xl border border-dashed border-line-strong p-14 text-center">
             <Trophy className="mx-auto h-8 w-8 text-accent" />
             <p className="mt-3 text-sm text-muted">
-              No submissions to judge yet.
+              No submissions to judge for your events yet.
             </p>
           </div>
         ) : (

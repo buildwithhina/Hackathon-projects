@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Archivo, DM_Sans, JetBrains_Mono } from "next/font/google";
+import { ToastProvider } from "@/app/components/ui/Toast";
 import "./globals.css";
 
 const archivo = Archivo({
@@ -33,7 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${archivo.variable} ${dmSans.variable} ${jetbrains.variable}`}
     >
       <body className="min-h-screen bg-bg text-ink font-sans antialiased selection:bg-accent selection:text-white">
-        {children}
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );

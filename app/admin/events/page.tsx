@@ -4,6 +4,7 @@ import { Calendar, CheckCircle2, FileEdit, Plus } from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
 import { requireStaff } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { listAllAuthUsers } from "@/lib/supabase/users";
 import { SectionHeader } from "@/app/components/ui/SectionHeader";
 import { StatCard } from "@/app/components/ui/StatCard";
 import { AdminEventList } from "./AdminEventList";
@@ -40,8 +41,8 @@ export default async function AdminEventsPage() {
         )
         .order("created_at", { ascending: false }),
 
-      admin.from("registrations").select("event_id,cancelled_at"),
-      admin.from("team_members").select("event_id,checked_in_at"),
+      admin.from("registrations").select("event_id,status,cancelled_at"),
+      admin.from("team_members").select("event_id,status,checked_in_at"),
       admin.from("eventhub_staff").select("user_id,role"),
     ]);
 
@@ -69,13 +70,10 @@ export default async function AdminEventsPage() {
   const userEmails = new Map<string, string>();
 
   if (userIds.length > 0) {
-    const { data: users, error } = await admin.auth.admin.listUsers({
-      page: 1,
-      perPage: 1000,
-    });
+    const { users: allUsers, error } = await listAllAuthUsers(admin);
 
     if (!error) {
-      for (const user of users.users) {
+      for (const user of allUsers) {
         if (userIds.includes(user.id)) {
           userEmails.set(user.id, user.email ?? "Email unavailable");
         }
@@ -88,10 +86,13 @@ export default async function AdminEventsPage() {
   const adminEvents = events.map((event) => ({
     ...event,
     registrationsCount: registrations.filter(
-      (item) => item.event_id === event.id && item.cancelled_at === null
+      (item) => item.event_id === event.id && item.status === "active"
     ).length,
     checkedIn: members.filter(
-      (item) => item.event_id === event.id && item.checked_in_at !== null
+      (item) =>
+        item.event_id === event.id &&
+        item.status === "active" &&
+        item.checked_in_at !== null
     ).length,
     organizer: event.created_by
       ? userEmails.get(event.created_by) ?? "Unknown organizer"
@@ -115,7 +116,7 @@ export default async function AdminEventsPage() {
           action={
             <Link
               href="/organizer"
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-bg hover:bg-accent-hover"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-hover"
             >
               <Plus className="h-4 w-4" />
               Create New Event

@@ -28,7 +28,13 @@ function getSavedSnapshot(): string {
   }
 }
 
-export function SavedEventsClient({ events }: { events: EventItem[] }) {
+export function SavedEventsClient({
+  events,
+  serverSavedIds = [],
+}: {
+  events: EventItem[];
+  serverSavedIds?: string[];
+}) {
   const raw = useSyncExternalStore(
     emptySubscribe,
     getSavedSnapshot,
@@ -36,12 +42,14 @@ export function SavedEventsClient({ events }: { events: EventItem[] }) {
   );
   const [now] = useState(() => Date.now());
 
-  let savedIds: string[] = [];
+  let localIds: string[] = [];
   try {
-    savedIds = JSON.parse(raw) as string[];
+    localIds = JSON.parse(raw) as string[];
   } catch {
-    savedIds = [];
+    localIds = [];
   }
+
+  const savedIds = [...new Set([...serverSavedIds, ...localIds])];
 
   const savedEvents = events
     .filter((event) => savedIds.includes(event.id))
@@ -65,7 +73,7 @@ export function SavedEventsClient({ events }: { events: EventItem[] }) {
         </p>
         <Link
           href="/explore"
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-bg hover:bg-accent-hover"
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-bold text-white hover:bg-accent-hover"
         >
           <Sparkles className="h-4 w-4" />
           Explore events

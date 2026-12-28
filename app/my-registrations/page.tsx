@@ -10,8 +10,11 @@ import {
   Users,
 } from "lucide-react";
 import { EventShell } from "@/app/components/EventShell";
-import { eventDate, requireStudent } from "@/lib/events";
+import { eventDate, normalizeRelation, requireStudent } from "@/lib/events";
+import { safeHttpUrl } from "@/lib/security";
 import { Pass } from "@/app/my-registrations/Pass";
+import { TeamInviteCard } from "@/app/my-registrations/TeamInviteCard";
+import { JoinTeamByCode } from "@/app/my-registrations/JoinTeamByCode";
 import {
   cancelRegistration,
   withdrawFromWaitlist,
@@ -56,7 +59,7 @@ async function Registrations({
     supabase
       .from("registrations")
       .select(
-        "id,team_name,status,created_at,events(title,starts_at,venue),team_members(id,name,pass_token,checked_in_at,status)"
+        "id,event_id,team_name,status,created_at,events(title,starts_at,venue),team_members(id,name,pass_token,checked_in_at,status)"
       )
       .eq("user_id", user.id)
       .order("created_at", { ascending: false }),
@@ -100,6 +103,38 @@ async function Registrations({
     typeof params.waitlistError === "string" ? params.waitlistError : "";
 
   const waitingQueue = queueEntries ?? [];
+
+  // Safely load optional invite codes & shortlist badges (if 15_features_suite.sql is applied)
+  const extraMap = new Map<string, { invite_code?: string | null; shortlist_status?: string | null }>();
+  const regIds = (data ?? []).map((r) => r.id);
+  if (regIds.length > 0) {
+    const { data: extraRows } = await admin
+      .from("registrations")
+      .select("id,invite_code,shortlist_status")
+      .in("id", regIds);
+    for (const row of extraRows ?? []) {
+      extraMap.set(row.id, {
+        invite_code: row.invite_code,
+        shortlist_status: row.shortlist_status,
+      });
+    }
+  }
+
+  // Safely look up optional online meeting links for registered events
+  const regEventIds = [
+    ...new Set((data ?? []).map((r) => r.event_id).filter(Boolean)),
+  ];
+  const meetingMap = new Map<string, string>();
+  if (regEventIds.length > 0) {
+    const { data: meetingRows } = await admin
+      .from("events")
+      .select("id,meeting_url")
+      .in("id", regEventIds);
+    for (const row of meetingRows ?? []) {
+      const safe = safeHttpUrl(row.meeting_url ?? "");
+      if (safe) meetingMap.set(row.id, safe);
+    }
+  }
 
   return (
     <EventShell signedIn>
@@ -168,6 +203,9 @@ async function Registrations({
           </div>
         )}
 
+        {/* Join Existing Team via Invite Code */}
+        <JoinTeamByCode />
+
         {/* WAITLISTS */}
         <section className="space-y-5">
           <div className="flex items-center gap-2.5">
@@ -196,11 +234,12 @@ async function Registrations({
           ) : (
             <div className="grid gap-5 md:grid-cols-2">
               {waitlistEntries.map((entry) => {
-                const event = entry.events as unknown as {
-                  title: string;
-                  starts_at: string;
-                  venue: string;
-                } | null;
+                const event = normalizeRelation(
+                  entry.events as unknown as
+                    | { title: string; starts_at: string; venue: string }
+                    | { title: string; starts_at: string; venue: string }[]
+                    | null
+                );
 
                 const members = Array.isArray(entry.members)
                   ? (entry.members as Array<{
@@ -358,7 +397,7 @@ async function Registrations({
               </p>
               <Link
                 href="/dashboard"
-                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-bg hover:bg-accent-hover"
+                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-white hover:bg-accent-hover"
               >
                 Explore events
                 <ArrowUpRight className="h-4 w-4" />
@@ -372,14 +411,17 @@ async function Registrations({
                     Number(b.id === selected) - Number(a.id === selected)
                 )
                 .map((registration) => {
-                  const event = registration.events as unknown as {
-                    title: string;
-                    starts_at: string;
-                    venue: string;
-                  } | null;
+                  const event = normalizeRelation(
+                    registration.events as unknown as
+                      | { title: string; starts_at: string; venue: string }
+                      | { title: string; starts_at: string; venue: string }[]
+                      | null
+                  );
 
                   const members = registration.team_members ?? [];
                   const active = registration.status === "active";
+                  const pending = registration.status === "pending";
+                  const rejected = registration.status === "rejected";
                   const checkedIn = members.some((member) =>
                     Boolean(member.checked_in_at)
                   );
@@ -420,12 +462,67 @@ async function Registrations({
                           className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider ${
                             active
                               ? "border-accent/35 bg-accent/10 text-accent"
-                              : "border-line-strong bg-surface-elevated text-muted"
+                              : pending
+                                ? "border-warning/35 bg-warning/10 text-warning"
+                                : rejected
+                                  ? "border-danger/35 bg-danger/10 text-danger"
+                                  : "border-line-strong bg-surface-elevated text-muted"
                           }`}
                         >
-                          {active ? "Active" : "Cancelled"}
+                          {active
+                            ? "Approved & Active"
+                            : pending
+                              ? "Pending Approval"
+                              : rejected
+                                ? "Not Approved"
+                                : "Cancelled"}
                         </span>
                       </div>
+
+                      {pending && (
+                        <div
+                          role="status"
+                          className="rounded-2xl border border-warning/35 bg-warning/10 px-5 py-4 text-xs text-warning"
+                        >
+                          <strong className="block text-sm">
+                            Waiting for organizer/admin approval
+                          </strong>
+                          <p className="mt-1 opacity-90">
+                            Your QR entry pass will unlock automatically once your registration is approved.
+                          </p>
+                        </div>
+                      )}
+
+                      {(active || pending) && (
+                        <TeamInviteCard
+                          registrationId={registration.id}
+                          initialCode={extraMap.get(registration.id)?.invite_code}
+                        />
+                      )}
+
+                      {extraMap.get(registration.id)?.shortlist_status === "shortlisted" && (
+                        <span className="inline-flex w-fit rounded-full border border-accent/35 bg-accent/10 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-accent">
+                          Shortlisted for Next Round
+                        </span>
+                      )}
+
+                      {extraMap.get(registration.id)?.shortlist_status === "finalist" && (
+                        <span className="inline-flex w-fit rounded-full border border-emerald-600/35 bg-emerald-50 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                          Grand Finalist
+                        </span>
+                      )}
+
+                      {active && meetingMap.get(registration.event_id) && (
+                        <a
+                          href={meetingMap.get(registration.event_id)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex w-fit items-center gap-2 rounded-xl border border-accent/35 bg-accent/10 px-4 py-2 text-xs font-semibold text-accent hover:bg-accent hover:text-white"
+                        >
+                          Join Online Meeting
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </a>
+                      )}
 
                       {active && (
                         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -440,7 +537,7 @@ async function Registrations({
                         </div>
                       )}
 
-                      {active && !checkedIn && (
+                      {(active || pending) && !checkedIn && (
                         <div className="border-t border-line pt-4">
                           <form
                             action={cancelRegistration.bind(
@@ -452,7 +549,7 @@ async function Registrations({
                               type="submit"
                               className="rounded-xl border border-line-strong bg-surface-elevated px-4 py-2 text-xs font-semibold text-muted transition-colors hover:border-danger/50 hover:text-danger"
                             >
-                              Cancel registration
+                              {pending ? "Withdraw request" : "Cancel registration"}
                             </button>
                           </form>
                         </div>

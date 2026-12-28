@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS public.events (
   registration_deadline timestamptz NOT NULL,
   capacity integer NOT NULL CHECK (capacity > 0),
   published boolean NOT NULL DEFAULT false,
+  require_approval boolean NOT NULL DEFAULT false,
   status text NOT NULL DEFAULT 'published'
     CHECK (status IN ('draft', 'published', 'closed', 'cancelled')),
   created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
@@ -43,14 +44,14 @@ CREATE TABLE IF NOT EXISTS public.registrations (
   leader_email text,
   leader_phone text,
   status text NOT NULL DEFAULT 'active'
-    CHECK (status IN ('active', 'cancelled')),
+    CHECK (status IN ('pending', 'active', 'cancelled', 'rejected')),
   cancelled_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS registrations_active_user_event_unique
   ON public.registrations (event_id, user_id)
-  WHERE status = 'active' AND user_id IS NOT NULL;
+  WHERE status IN ('pending', 'active') AND user_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS public.team_members (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -64,9 +65,25 @@ CREATE TABLE IF NOT EXISTS public.team_members (
   pass_token uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
   checked_in_at timestamptz,
   status text NOT NULL DEFAULT 'active'
-    CHECK (status IN ('active', 'cancelled')),
+    CHECK (status IN ('pending', 'active', 'cancelled')),
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS public.event_volunteers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_id uuid NOT NULL REFERENCES public.events(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  volunteer_email text NOT NULL,
+  assigned_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT event_volunteers_unique UNIQUE (event_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS event_volunteers_event_idx
+  ON public.event_volunteers (event_id);
+
+CREATE INDEX IF NOT EXISTS event_volunteers_user_idx
+  ON public.event_volunteers (user_id);
 
 CREATE TABLE IF NOT EXISTS public.checkins (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -237,8 +254,20 @@ CREATE POLICY admin_events_insert
 DROP POLICY IF EXISTS admin_events_update ON public.events;
 CREATE POLICY admin_events_update
   ON public.events FOR UPDATE TO authenticated
-  USING (public.is_admin_or_organizer())
-  WITH CHECK (public.is_admin_or_organizer());
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.eventhub_staff s
+      WHERE s.user_id = (SELECT auth.uid())
+        AND (s.role = 'admin' OR (s.role = 'organizer' AND events.created_by = (SELECT auth.uid())))
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.eventhub_staff s
+      WHERE s.user_id = (SELECT auth.uid())
+        AND (s.role = 'admin' OR (s.role = 'organizer' AND events.created_by = (SELECT auth.uid())))
+    )
+  );
 
 DROP POLICY IF EXISTS admin_events_delete ON public.events;
 CREATE POLICY admin_events_delete
@@ -259,7 +288,17 @@ CREATE POLICY "Users read own registrations"
 DROP POLICY IF EXISTS admin_registrations_read ON public.registrations;
 CREATE POLICY admin_registrations_read
   ON public.registrations FOR SELECT TO authenticated
-  USING (public.is_admin_or_organizer());
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.eventhub_staff s
+      WHERE s.user_id = (SELECT auth.uid()) AND s.role = 'admin'
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.events e
+      WHERE e.id = registrations.event_id
+        AND e.created_by = (SELECT auth.uid())
+    )
+  );
 
 -- team_members
 DROP POLICY IF EXISTS "Users read own team members" ON public.team_members;
@@ -276,7 +315,17 @@ CREATE POLICY "Users read own team members"
 DROP POLICY IF EXISTS admin_members_read ON public.team_members;
 CREATE POLICY admin_members_read
   ON public.team_members FOR SELECT TO authenticated
-  USING (public.is_admin_or_organizer());
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.eventhub_staff s
+      WHERE s.user_id = (SELECT auth.uid()) AND s.role = 'admin'
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.events e
+      WHERE e.id = team_members.event_id
+        AND e.created_by = (SELECT auth.uid())
+    )
+  );
 
 -- event_waitlist
 DROP POLICY IF EXISTS "Users read own waitlist" ON public.event_waitlist;
@@ -308,7 +357,41 @@ GRANT SELECT ON public.events, public.event_feedback TO anon, authenticated;
 GRANT SELECT ON public.eventhub_staff, public.registrations, public.team_members,
   public.event_waitlist, public.certificates TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.events, public.notifications TO authenticated;
+GRANT SELECT, INSERT, DELETE ON public.event_volunteers TO authenticated;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+
+ALTER TABLE public.event_volunteers ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Volunteers read own assignments" ON public.event_volunteers;
+CREATE POLICY "Volunteers read own assignments"
+  ON public.event_volunteers FOR SELECT TO authenticated
+  USING (user_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "Organizers manage own event volunteers" ON public.event_volunteers;
+CREATE POLICY "Organizers manage own event volunteers"
+  ON public.event_volunteers FOR ALL TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.eventhub_staff s
+      WHERE s.user_id = (SELECT auth.uid()) AND s.role = 'admin'
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.events e
+      WHERE e.id = event_volunteers.event_id
+        AND e.created_by = (SELECT auth.uid())
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.eventhub_staff s
+      WHERE s.user_id = (SELECT auth.uid()) AND s.role = 'admin'
+    )
+    OR EXISTS (
+      SELECT 1 FROM public.events e
+      WHERE e.id = event_volunteers.event_id
+        AND e.created_by = (SELECT auth.uid())
+    )
+  );
 
 -- ----------------------------------------------------------------------------
 -- 4. RPC FUNCTIONS
@@ -464,7 +547,7 @@ BEGIN
 
   IF EXISTS (
     SELECT 1 FROM public.registrations
-    WHERE event_id = p_event AND user_id = v_user AND status = 'active'
+    WHERE event_id = p_event AND user_id = v_user AND status IN ('pending', 'active')
   ) THEN
     RAISE EXCEPTION 'ALREADY_REGISTERED';
   END IF;
@@ -485,7 +568,7 @@ BEGIN
     trim(COALESCE(p_members -> 0 ->> 'name', '')),
     lower(trim(COALESCE(p_members -> 0 ->> 'email', ''))),
     nullif(trim(COALESCE(p_leader_phone, '')), ''),
-    'active'
+    CASE WHEN COALESCE(v_event.require_approval, false) THEN 'pending' ELSE 'active' END
   )
   RETURNING id INTO v_reg_id;
 
@@ -499,7 +582,8 @@ BEGIN
       p_event, v_reg_id,
       trim(COALESCE(v_member ->> 'name', '')),
       lower(trim(COALESCE(v_member ->> 'email', ''))),
-      v_idx = 1, 'active'
+      v_idx = 1,
+      CASE WHEN COALESCE(v_event.require_approval, false) THEN 'pending' ELSE 'active' END
     );
   END LOOP;
 
@@ -539,7 +623,7 @@ BEGIN
 
   IF EXISTS (
     SELECT 1 FROM public.registrations
-    WHERE event_id = p_event AND user_id = v_user AND status = 'active'
+    WHERE event_id = p_event AND user_id = v_user AND status IN ('pending', 'active')
   ) THEN
     RAISE EXCEPTION 'ALREADY_REGISTERED';
   END IF;
@@ -585,6 +669,7 @@ DECLARE
   v_user uuid := auth.uid();
   v_reg public.registrations%rowtype;
   v_event public.events%rowtype;
+  v_was_active boolean;
 BEGIN
   IF v_user IS NULL THEN RAISE EXCEPTION 'AUTH_REQUIRED'; END IF;
 
@@ -593,7 +678,11 @@ BEGIN
   WHERE id = p_registration AND user_id = v_user FOR UPDATE;
 
   IF NOT FOUND THEN RAISE EXCEPTION 'REGISTRATION_NOT_FOUND'; END IF;
-  IF v_reg.status <> 'active' THEN RAISE EXCEPTION 'REGISTRATION_NOT_ACTIVE'; END IF;
+  IF v_reg.status NOT IN ('active', 'pending') THEN
+    RAISE EXCEPTION 'REGISTRATION_NOT_ACTIVE';
+  END IF;
+
+  v_was_active := v_reg.status = 'active';
 
   SELECT * INTO v_event FROM public.events WHERE id = v_reg.event_id FOR UPDATE;
   IF now() >= v_event.starts_at THEN RAISE EXCEPTION 'CANCELLATION_CLOSED'; END IF;
@@ -611,7 +700,11 @@ BEGIN
   UPDATE public.team_members SET status = 'cancelled'
   WHERE registration_id = p_registration;
 
-  RETURN public.promote_event_waitlist(v_reg.event_id);
+  IF v_was_active THEN
+    RETURN public.promote_event_waitlist(v_reg.event_id);
+  END IF;
+
+  RETURN 0;
 END;
 $function$;
 
@@ -622,10 +715,28 @@ SECURITY DEFINER
 SET search_path = public
 AS $function$
 DECLARE
+  v_role text;
+  v_allowed boolean := false;
   v_member record;
   v_now timestamptz := now();
 BEGIN
-  IF NOT public.is_staff() THEN
+  SELECT role INTO v_role FROM public.eventhub_staff WHERE user_id = auth.uid();
+
+  IF v_role = 'admin' THEN
+    v_allowed := true;
+  ELSIF v_role = 'organizer' THEN
+    SELECT EXISTS (
+      SELECT 1 FROM public.events
+      WHERE id = p_event AND created_by = auth.uid()
+    ) INTO v_allowed;
+  ELSIF v_role = 'volunteer' THEN
+    SELECT EXISTS (
+      SELECT 1 FROM public.event_volunteers
+      WHERE event_id = p_event AND user_id = auth.uid()
+    ) INTO v_allowed;
+  END IF;
+
+  IF NOT COALESCE(v_allowed, false) THEN
     RETURN QUERY SELECT 'invalid'::text, NULL::text, NULL::text, NULL::timestamptz;
     RETURN;
   END IF;
@@ -735,61 +846,4 @@ GRANT EXECUTE ON FUNCTION public.cancel_event_registration(uuid) TO authenticate
 GRANT EXECUTE ON FUNCTION public.check_in_pass(uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.issue_event_certificates(uuid) TO authenticated;
 
--- ----------------------------------------------------------------------------
--- 5. SAMPLE PUBLISHED EVENTS (safe to delete anytime)
--- ----------------------------------------------------------------------------
-
-INSERT INTO public.events (
-  title, category, description, venue, starts_at, ends_at, registration_deadline, capacity, published, status
-)
-SELECT * FROM (VALUES
-  (
-    'Campus AI Hackathon 2027',
-    'Hackathon',
-    'Build, pitch, and ship practical AI applications in 24 hours with mentors, workshops, and exciting prizes.',
-    'Innovation Lab & Main Auditorium',
-    now() + interval '10 days',
-    now() + interval '11 days',
-    now() + interval '9 days',
-    120,
-    true,
-    'published'
-  ),
-  (
-    'Full-Stack Next.js Workshop',
-    'Workshop',
-    'Hands-on session covering App Router, Tailwind CSS v4, authentication, and deploying production web apps.',
-    'Seminar Hall B',
-    now() + interval '5 days',
-    now() + interval '5 days 3 hours',
-    now() + interval '4 days',
-    80,
-    true,
-    'published'
-  ),
-  (
-    'Design & Pitch Competition',
-    'Competition',
-    'Form a squad of up to 4 students, solve a real campus challenge, and pitch your prototype to industry judges.',
-    'Central Atrium',
-    now() + interval '16 days',
-    now() + interval '16 days 5 hours',
-    now() + interval '14 days',
-    100,
-    true,
-    'published'
-  ),
-  (
-    'Campus Builders Meetup',
-    'Tech',
-    'Connect with student developers, designers, and founders over lightning talks, live demos, and snacks.',
-    'Student Activity Center',
-    now() + interval '21 days',
-    now() + interval '21 days 2 hours',
-    now() + interval '20 days',
-    150,
-    true,
-    'published'
-  )
-) AS seed(title, category, description, venue, starts_at, ends_at, registration_deadline, capacity, published, status)
-WHERE NOT EXISTS (SELECT 1 FROM public.events);
+-- Seed data moved to supabase/seed.sql (optional for local testing).
